@@ -89,6 +89,74 @@ def doc_status(cur, prog, dt, dn, ver=None):
     return {"known": True, "found": True, "confirm": _s(r[0]), "ver": _s(r[1]) if cv else ""}
 
 
+def _n(v):
+    try:
+        return float(v or 0)
+    except Exception:
+        return 0.0
+
+
+def _fmt(v):
+    f = _n(v)
+    return str(int(f)) if f == int(f) else ("%.4f" % f).rstrip("0").rstrip(".")
+
+
+def mfin_rules(cur, dt, dn):
+    """生產入庫單(MOCI05)簽核前的檢查(使用者指定 2026-11-30)。逐行看單身要入庫的製令(MOCTG.TG014/TG015):
+      1. 製令的預計產量(MOCTA.TA015)要等於已領套數(TA016)
+      2. 製令單身每一項物料的未領用量(MOCTB.TB004 − TB005)都要是 0
+      任一項不符 → 駁回(回傳 reject 原因,不核准)。
+      都符合時,入庫數量(TG011)、驗收數量(TG013)要等於製令的預計產量;不一致 → 回傳要修改的列(fix),在 ERP 畫面改好再核准。
+    另外為了安全,以下情況也不自動處理(回傳 reject,請人工):同一張製令出現在多行、製令已經有生產入庫(已生產量 TA017 > 0)、單身沒有製令。"""
+    cur.execute("SELECT TG003, TG011, TG013, TG014, TG015 FROM MOCTG WITH (NOLOCK) WHERE TG001 = ? AND TG002 = ? ORDER BY TG003", [dt, dn])
+    lines = cur.fetchall()
+    if not lines:
+        return {"reject": "生產入庫單沒有單身", "fix": [], "lines": []}
+    seen, out, fix, reasons = {}, [], [], []
+    for row, ln in enumerate(lines, start=1):
+        seq, qin, qacc, mt, mn = _s(ln[0]), ln[1], ln[2], _s(ln[3]), _s(ln[4])
+        mo = "%s-%s" % (mt, mn)
+        if not mt or not mn:
+            reasons.append("第 %s 行沒有製令" % seq)
+            continue
+        if mo in seen:
+            reasons.append("製令 %s 出現在多行(第 %s、%s 行),請人工處理" % (mo, seen[mo], seq))
+            continue
+        seen[mo] = seq
+        cur.execute("SELECT TA015, TA016, TA017 FROM MOCTA WITH (NOLOCK) WHERE TA001 = ? AND TA002 = ?", [mt, mn])
+        ta = cur.fetchone()
+        if not ta:
+            reasons.append("查無製令 %s" % mo)
+            continue
+        plan, issued, made = ta[0], ta[1], ta[2]
+        if abs(_n(plan) - _n(issued)) > 1e-9:
+            reasons.append("製令 %s 預計產量 %s 與已領套數 %s 不一致" % (mo, _fmt(plan), _fmt(issued)))
+        cur.execute("SELECT TB003, TB004 - TB005 FROM MOCTB WITH (NOLOCK) WHERE TB001 = ? AND TB002 = ? AND TB004 - TB005 <> 0 ORDER BY TB003", [mt, mn])
+        rem = cur.fetchall()
+        if rem:
+            sample = "、".join("%s 未領 %s" % (_s(r[0]), _fmt(r[1])) for r in rem[:3])
+            reasons.append("製令 %s 尚有 %d 項物料未領用量不是 0(%s%s)" % (mo, len(rem), sample, "…" if len(rem) > 3 else ""))
+        if _n(made) > 1e-9:
+            reasons.append("製令 %s 已有生產入庫 %s,數量請人工確認" % (mo, _fmt(made)))
+        item = {"row": row, "seq": seq, "mo": mo, "plan": _fmt(plan), "issued": _fmt(issued), "in": _fmt(qin), "acc": _fmt(qacc)}
+        out.append(item)
+        if abs(_n(qin) - _n(plan)) > 1e-9 or abs(_n(qacc) - _n(plan)) > 1e-9:
+            fix.append({"row": row, "seq": seq, "mo": mo, "in_from": _fmt(qin), "acc_from": _fmt(qacc), "to": _fmt(plan)})
+    return {"reject": ";".join(reasons) if reasons else None, "fix": [] if reasons else fix, "lines": out}
+
+
+def cmd_mfin_check(argv):
+    """erp_check.py mfin-check <單別> <單號>:印出生產入庫單的檢查結果(改完數量後也用這個核對)。"""
+    if len(argv) < 4:
+        return out({"ok": False, "error": "用法:mfin-check <單別> <單號>"}, 2)
+    cn = connect()
+    try:
+        res = mfin_rules(cn.cursor(), argv[2], argv[3])
+    finally:
+        cn.close()
+    return out(dict({"ok": True}, **res))
+
+
 # ---------------- 待簽核清單 ----------------
 def cmd_sign_precheck(argv):
     if not os.path.exists(SIGN_BATCH):
@@ -112,6 +180,12 @@ def cmd_sign_precheck(argv):
                 done.append(dict(base, note="ERP 已是確認狀態(未操作)"))
             elif st["confirm"] == "V":
                 fail.append(dict(base, reason="單據已作廢"))
+            elif prog == "MOCI05":   # 生產入庫單:先檢查製令(預計產量=已領套數、物料都領完),不符駁回;數量不對要先改
+                chk = mfin_rules(cur, dt, dn)
+                if chk["reject"]:
+                    fail.append(dict(base, reason="駁回:" + chk["reject"]))
+                else:
+                    todo.append(dict(base, ver=st["ver"], confirm=st["confirm"], fix=chk["fix"], lines=chk["lines"]))
             else:
                 todo.append(dict(base, ver=st["ver"], confirm=st["confirm"]))
     finally:
@@ -408,6 +482,8 @@ def main(argv):
         except Exception as ex:
             return out({"ok": False, "error": "%s: %s" % (type(ex).__name__, ex)}, 1)
     try:
+        if cmd == "mfin-check":
+            return cmd_mfin_check(argv)
         if cmd == "sign-precheck":
             return cmd_sign_precheck(argv)
         if cmd == "confirmed":
