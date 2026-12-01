@@ -1331,7 +1331,9 @@
   // 來源:(1) 同事把截圖貼到這一頁上傳,電腦端辨識後自動錄入;(2) 在這一頁手動輸入 / 修改。
   // 每一列:核取方塊、表單名稱(下拉選單,連動程式代碼)、程式代碼、單別、單號;勾選後按「確認」送出簽核請求(作業方式同進貨單簽核)。
   var signPage = null;   // 目前開著的待簽核表單頁(貼上截圖用);離開這一頁就清掉
-  var SIGN_DROP_HINT = "Ctrl+V 貼上,或選擇圖片檔,再按「上傳辨識」。辨識出的表單約 1~2 分鐘內會出現在下面的清單。";
+  // 「上傳截圖辨識」區塊:2026-12-01 使用者要求網頁先不顯示(程式保留,改成 true 就恢復;電腦端辨識程式也沒動)
+  var SIGN_OCR_UI = false;
+  var SIGN_DROP_HINT ="Ctrl+V 貼上,或選擇圖片檔,再按「上傳辨識」。辨識出的表單約 1~2 分鐘內會出現在下面的清單。";
   var signInstance = 0;  // 待簽核表單頁的實例編號(每次進入 +1,舊實例的背景更新靠它判斷自己已過期)
   var SIGN_IMG_MAX = 1600000;   // 圖片大小上限(Apps Script 端也會檢查)
 
@@ -1367,7 +1369,7 @@
       '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/erp">ERP</a> / 待簽核表單</div>' +
       '<h1 class="page-title">待簽核表單</h1>' +
 
-      '<section class="sign-card">' +
+      '<section class="sign-card sign-ocr-card"' + (SIGN_OCR_UI ? '' : ' hidden') + '>' +
         '<div class="sign-h sign-title-row"><h2 class="sign-h-t">上傳截圖辨識</h2>' +
           '<details class="sign-help"><summary>使用說明</summary>' +
             '<div class="sign-help-body">用截圖工具截下 ERP 表單整個畫面,如一張圖內有多筆要簽核的表單請用紅框各別框起來,只有一筆(單身),不用框。</div>' +
@@ -1396,7 +1398,8 @@
         '<div class="sign-row sign-add">' +
           '<span class="sign-chk"></span>' +
           '<select id="add-name" class="sign-name" aria-label="表單名稱">' + signNameOptions("") + '</select>' +
-          '<input id="add-prog" class="sign-prog" placeholder="程式代碼" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" />' +
+          // 程式代碼不能手動輸入,只跟著「表單名稱」帶入(linkNameAndCode)
+          '<input id="add-prog" class="sign-prog sign-prog-auto" placeholder="程式代碼(依表單帶入)" maxlength="10" readonly tabindex="-1" aria-label="程式代碼(依表單名稱自動帶入)" title="程式代碼依表單名稱自動帶入,不能手動輸入" />' +
           '<input id="add-dt" class="sign-dt" placeholder="單別" inputmode="numeric" maxlength="6" autocomplete="off" />' +
           '<input id="add-dn" class="sign-dn" placeholder="單號" inputmode="numeric" maxlength="16" autocomplete="off" />' +
           '<input id="add-vendor" class="sign-vendor" placeholder="廠商" maxlength="30" autocomplete="off" />' +
@@ -1590,6 +1593,7 @@
       if (changed === sel) {
         var code = signCodeOfName(sel.value);
         if (code) prog.value = code;
+        else if (prog.readOnly) prog.value = "";   // 手動新增的代碼只能跟表單連動:沒選表單就清空
       } else if (changed === prog) {
         prog.value = prog.value.trim().toUpperCase();
         var nm = signNameOfCode(prog.value);
@@ -1786,7 +1790,7 @@
       msg("");
       $("sign-drop").focus();   // 游標回到貼上區,直接按 Ctrl+V 就能貼新的
     });
-    signPage = { setImage: setImage };
+    if (SIGN_OCR_UI) signPage = { setImage: setImage };   // 區塊隱藏時不攔截 Ctrl+V 貼圖
 
     $("sign-file").addEventListener("change", function () { setImage($("sign-file").files[0]); $("sign-file").value = ""; });
     $("sign-drop").addEventListener("dragover", function (e) { e.preventDefault(); });
@@ -1826,6 +1830,7 @@
       return "⚠ " + (r.msg || "失敗");
     }
     function loadImgs() {
+      if (!SIGN_OCR_UI) return Promise.resolve();   // 截圖辨識區塊隱藏時不讀上傳紀錄
       return api("signimg_list").then(function (res) {
         if (!res.ok || !alive()) return;
         var prevBusy = {};

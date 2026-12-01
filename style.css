@@ -1283,6 +1283,8 @@ body.scan-open .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter:
 .scan-status.err { background: rgba(185, 28, 28, 0.92); }
 
 /* 待簽核表單頁 */
+.sign-card[hidden] { display: none; }
+.sign-prog-auto { background: var(--bg, #f3f4f6); color: var(--text-muted); cursor: default; }
 .sign-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
 .sign-h { margin: 0 0 8px; font-size: 16px; }
 .sign-h-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
