@@ -1456,7 +1456,7 @@
       return '<div class="sign-row' + (f.f ? ' failed' : f.conf === "low" ? ' low' : '') + '" data-i="' + i + '">' +
         '<label class="sign-chk"><input type="checkbox" class="sign-pick" aria-label="勾選"' + (picked[f.id] ? ' checked' : '') + ' /></label>' +
         '<select class="sign-name" aria-label="表單名稱">' + signNameOptions(f.name) + '</select>' +
-        '<input class="sign-prog" value="' + esc(f.prog) + '" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="程式代碼" />' +
+        '<input class="sign-prog sign-prog-auto" value="' + esc(f.prog) + '" maxlength="10" readonly tabindex="-1" aria-label="程式代碼(依表單名稱自動帶入)" title="程式代碼依表單名稱自動帶入,不能手動輸入" />' +
         '<input class="sign-dt" value="' + esc(f.docType) + '" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="單別" />' +
         '<input class="sign-dn" value="' + esc(f.docNo) + '" inputmode="numeric" maxlength="16" autocomplete="off" aria-label="單號" />' +
         '<input class="sign-vendor" value="' + esc(f.vendor) + '" maxlength="30" autocomplete="off" placeholder="廠商" aria-label="廠商" />' +
@@ -1541,7 +1541,7 @@
       };
     }
     function checkFields(v) {
-      if (!v.prog) return "請選擇表單名稱或填入程式代碼";
+      if (!v.prog) return "請選擇表單名稱";
       if (!/^\d{3,6}$/.test(v.docType)) return "單別必須是 3~6 位數字";
       if (!/^\d{6,16}$/.test(v.docNo)) return "單號必須是 6~16 位數字(一般是 11 碼)";
       return "";
