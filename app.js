@@ -82,14 +82,14 @@
 
   function getFilterState(orderNo) {
     if (!materialFilterState[orderNo]) {
-      materialFilterState[orderNo] = { query: "", status: "", issueStatus: "", poStatus: "" };
+      materialFilterState[orderNo] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "" };
     }
     return materialFilterState[orderNo];
   }
 
   function getProjectFilterState(code) {
     if (!projectFilterState[code]) {
-      projectFilterState[code] = { query: "", status: "", issueStatus: "", poStatus: "" };
+      projectFilterState[code] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "" };
     }
     return projectFilterState[code];
   }
@@ -106,8 +106,10 @@
     var status = f.status;
     var issueStatus = f.issueStatus;
     var poStatus = f.poStatus || "";
+    var matType = f.matType || "";
     return rows.filter(function (r) {
       if (status && r.arrivalStatus !== status) return false;
+      if (matType && String(r.materialType || "").trim() !== matType) return false;
       if (issueStatus === "未領" && !(r.remainQty > 0)) return false;
       if (issueStatus === "已領" && !(r.remainQty <= 0)) return false;
       if (poStatus) {
@@ -602,6 +604,9 @@
     // 搜尋列固定在標題下方,表格欄位標題要再固定在搜尋列下方
     var toolbar = document.querySelector(".toolbar");
     document.documentElement.style.setProperty("--toolbar-height", (toolbar ? toolbar.offsetHeight : 0) + "px");
+    // 製令物料明細的標題也固定:搜尋列與表格欄位標題要再往下讓出標題的高度
+    var stTitle = document.querySelector(".page-title-sticky");
+    document.documentElement.style.setProperty("--title-height", (stTitle ? stTitle.offsetHeight : 0) + "px");
 
     // 表格放得下(不需要左右捲動)時,取消表格外框的捲動容器,欄位標題才能跟著頁面上下捲動固定
     var wraps = document.querySelectorAll(".table-wrap");
@@ -3674,8 +3679,8 @@
   // 物料明細「清除」鍵:清空搜尋欄、篩選恢復成全部,再重畫清單
   function bindMaterialClear(ids, f, rerender) {
     document.getElementById(ids.clear).addEventListener("click", function () {
-      f.query = ""; f.status = ""; f.issueStatus = ""; f.poStatus = "";
-      [ids.search, ids.status, ids.issueStatus, ids.poStatus].forEach(function (id) {
+      f.query = ""; f.status = ""; f.issueStatus = ""; f.poStatus = ""; f.matType = "";
+      [ids.search, ids.status, ids.issueStatus, ids.poStatus, ids.matType].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.value = "";
       });
@@ -3683,7 +3688,16 @@
     });
   }
 
-  function toolbarHtml(ids, f, exportLabel) {
+  // 材料型態篩選的選項:取自這一頁物料的「材料型態」欄(依出現次數多到少)
+  function matTypeOptions(rows) {
+    var cnt = {};
+    (rows || []).forEach(function (r) { var t = String(r.materialType || "").trim(); if (t) cnt[t] = (cnt[t] || 0) + 1; });
+    return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || a.localeCompare(b); });
+  }
+
+  function toolbarHtml(ids, f, exportLabel, rows) {
+    var types = matTypeOptions(rows);
+    if (f.matType && types.indexOf(f.matType) === -1) types.push(f.matType);
     return (
       '<div class="toolbar toolbar-material">' +
         '<input type="search" id="' + ids.search + '" placeholder="搜尋 (品號 / 品名 / 規格 / 廠商 / 採購單號)" value="' + esc(f.query) + '" />' +
@@ -3701,6 +3715,10 @@
           '<option value=""' + (!f.poStatus ? " selected" : "") + '>採購單:全部</option>' +
           '<option value="已下單"' + (f.poStatus === "已下單" ? " selected" : "") + '>已下單</option>' +
           '<option value="未下單"' + (f.poStatus === "未下單" ? " selected" : "") + '>未下單</option>' +
+        '</select>' +
+        '<select id="' + ids.matType + '" aria-label="材料型態">' +
+          '<option value=""' + (!f.matType ? " selected" : "") + '>材料型態:全部</option>' +
+          types.map(function (t) { return '<option value="' + esc(t) + '"' + (f.matType === t ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") +
         '</select>' +
         '<button class="btn btn-secondary btn-mat-clear" id="' + ids.clear + '" type="button" title="清除搜尋欄並把篩選恢復成全部">清除</button>' +
         '<button class="btn btn-export" id="' + ids.exportBtn + '" type="button">' +
@@ -3725,8 +3743,10 @@
     var html = '';
     html += '<div class="breadcrumb"><a href="#/">首頁</a> / ' + esc(project.code) + '</div>';
     html += '<h1 class="page-title">' + esc(project.code) + '<span class="sub">' + esc(project.name) + ' · 共 ' + project.orders.length + ' 筆製令</span></h1>';
-    var pIds = { search: "project-search", status: "project-status", issueStatus: "project-issue-status", poStatus: "project-po-status", exportBtn: "project-export", clear: "project-clear" };
-    html += toolbarHtml(pIds, f, "下載為 Excel (全部製令)");
+    var pIds = { search: "project-search", status: "project-status", issueStatus: "project-issue-status", poStatus: "project-po-status", matType: "project-mat-type", exportBtn: "project-export", clear: "project-clear" };
+    var projRows = [];
+    project.orders.forEach(function (o) { projRows = projRows.concat(state.data.materials[o.orderNo] || []); });
+    html += toolbarHtml(pIds, f, "下載為 Excel (全部製令)", projRows);
     html += '<p class="result-count" id="project-result-count"></p>';
 
     project.orders.forEach(function (o) {
@@ -3760,6 +3780,10 @@
       getProjectFilterState(code).poStatus = e.target.value;
       renderProjectMaterials(project);
     });
+    document.getElementById("project-mat-type").addEventListener("change", function (e) {
+      getProjectFilterState(code).matType = e.target.value;
+      renderProjectMaterials(project);
+    });
     bindMaterialClear(pIds, getProjectFilterState(code), function () { renderProjectMaterials(project); });
     document.getElementById("project-export").addEventListener("click", function () {
       exportProjectToExcel(project);
@@ -3770,7 +3794,7 @@
 
   function renderProjectMaterials(project) {
     var f = getProjectFilterState(project.code);
-    var filtering = !!(f.query.trim() || f.status || f.issueStatus || f.poStatus);
+    var filtering = !!(f.query.trim() || f.status || f.issueStatus || f.poStatus || f.matType);
     var totalAll = 0, totalMatched = 0, sectionsWithResults = 0;
 
     project.orders.forEach(function (o) {
@@ -3811,10 +3835,15 @@
 
     var html = '';
     html += '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/project/' + encodeURIComponent(project.code) + '">' + esc(project.code) + '</a> / ' + esc(orderNo) + '</div>';
-    html += '<h1 class="page-title">製令 ' + esc(orderNo) + '<span class="sub">物料明細</span></h1>';
+    // 標題:製令 單號 + 產品品號 + 產品品名;捲動時固定在頁首下方(.page-title-sticky)
+    html += '<h1 class="page-title page-title-sticky order-title">' +
+      '<span class="ot-line"><span class="ot-no">製令 ' + esc(orderNo) + '</span>' +
+        (order.productCode ? '<span class="ot-code">' + esc(order.productCode) + '</span>' : '') +
+        (order.productName ? '<span class="ot-name">' + esc(order.productName) + '</span>' : '') +
+      '</span><span class="sub">物料明細</span></h1>';
     html += orderInfoPanelHtml(order, orderNo);
-    var oIds = { search: "search-input", status: "status-select", issueStatus: "issue-status-select", poStatus: "po-status-select", exportBtn: "export-btn", clear: "mat-clear" };
-    html += toolbarHtml(oIds, f, "下載為 Excel");
+    var oIds = { search: "search-input", status: "status-select", issueStatus: "issue-status-select", poStatus: "po-status-select", matType: "mat-type-select", exportBtn: "export-btn", clear: "mat-clear" };
+    html += toolbarHtml(oIds, f, "下載為 Excel", state.data.materials[orderNo] || []);
     html += '<p class="result-count" id="' + sectionIds(orderNo).count + '"></p>';
     html += '<div id="' + sectionIds(orderNo).container + '"></div>';
 
@@ -3834,6 +3863,10 @@
     });
     document.getElementById("po-status-select").addEventListener("change", function (e) {
       getFilterState(orderNo).poStatus = e.target.value;
+      renderOrderMaterials(orderNo, project, order);
+    });
+    document.getElementById("mat-type-select").addEventListener("change", function (e) {
+      getFilterState(orderNo).matType = e.target.value;
       renderOrderMaterials(orderNo, project, order);
     });
     bindMaterialClear(oIds, getFilterState(orderNo), function () { renderOrderMaterials(orderNo, project, order); });
