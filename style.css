@@ -302,7 +302,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
   .order-title .ot-line { gap: 0 12px; }
   .order-title .ot-code, .order-title .ot-name { font-size: 15px; }
   .order-title .ot-name { min-width: 0; overflow-wrap: anywhere; }
-  .order-title .sub { display: none; }
+  .page-title.order-title .sub { display: none; }
 }
 .page-title .sub {
   display: block;
@@ -658,11 +658,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
   .toolbar-material select:nth-of-type(4) { grid-column: 4 / 7; grid-row: 3; }
   .toolbar-material .btn-export .lbl-long { display: none; }
   .toolbar-material .btn-export .lbl-short { display: inline; }
-  .toolbar-material select { flex: none; font-size: 14.5px; padding: 0 14px 0 4px; height: 40px; text-align: center; text-align-last: center; }
+  .toolbar-material select { flex: none; font-size: 14.5px; padding: 0 14px 0 4px; height: 36px; text-align: center; text-align-last: center; }
 }
 /* 手機:各頁面不可左右移動(只能上下捲動,保留雙指縮放) */
 @media (max-width: 720px) {
   html, body { overflow-x: hidden; max-width: 100%; overscroll-behavior-x: none; }
+  /* body 用 hidden 會變成捲動容器,頁首/標題/篩選列的 sticky 就失效;改用 clip(一樣裁掉超出寬度的內容,但不影響 sticky) */
+  body { overflow-x: clip; }
   html { touch-action: pan-y pinch-zoom; }
 }
 /* 手機的物料方塊:字放大一點,但用較緊的行距與內距讓方塊不變高 */
