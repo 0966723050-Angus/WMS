@@ -1,4 +1,4 @@
-﻿var CACHE_NAME = "wms-cache-v130";
+﻿var CACHE_NAME = "wms-cache-v131";
 var CORE_ASSETS = [
   "./",
   "./index.html",

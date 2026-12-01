@@ -1281,6 +1281,9 @@ body.scan-open .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter:
 .prog-row { padding: 3px 0; }
 .prog-row input { width: 100%; min-width: 0; height: 36px; padding: 0 8px; font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box; }
 .prog-row .rcv-del { margin: 0; justify-self: end; }
+.watch-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-left: 6px; vertical-align: -1px; background: #b8b8b8; box-shadow: 0 0 0 2px rgba(0,0,0,.06); }
+.watch-dot.is-on { background: #22a33a; box-shadow: 0 0 0 2px rgba(34,163,58,.22); }
+.watch-dot.is-off { background: #d93025; box-shadow: 0 0 0 2px rgba(217,48,37,.22); }
 .sign-count { font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-left: 8px; }
 .sign-drop { margin-top: 10px; border: 2px dashed var(--border-strong); border-radius: 10px; padding: 18px; text-align: center; color: var(--text-muted); font-size: 14px; outline: none; }
 .sign-drop:hover, .sign-drop:focus { border-color: var(--brand); }

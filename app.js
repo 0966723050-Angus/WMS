@@ -1406,7 +1406,7 @@
       '</section>' +
 
       '<section class="sign-card">' +
-        '<h2 class="sign-h">待簽核清單 <span class="sign-count" id="sign-count"></span></h2>' +
+        '<h2 class="sign-h">待簽核清單 <span class="watch-dot" id="watch-dot" role="img" aria-label="簽核監控狀態讀取中" title="簽核監控狀態讀取中"></span><span class="sign-count" id="sign-count"></span></h2>' +
         '<div class="sign-row sign-headrow"><label class="sign-chk"><input type="checkbox" id="sign-all" aria-label="全選" /><span class="sign-all-l">全選</span></label>' +
           '<span>表單名稱</span><span>程式代碼</span><span>單別</span><span>單號</span><span>廠商</span><span>上傳者</span><span>圖片</span><span></span></div>' +
         '<div id="sign-list"><div class="skeleton">載入中…</div></div>' +
@@ -1481,11 +1481,23 @@
       return !!(a && $("sign-list").contains(a) && /^(INPUT|SELECT)$/.test(a.tagName) && a.type !== "checkbox");
     }
 
+    // 簽核監控燈號:監控每 10 秒向伺服器報到一次,45 秒內有報到 = 綠燈(運作中),否則紅燈(按「簽核」不會自動執行)
+    function setWatchDot(res) {
+      var d = $("watch-dot");
+      if (!d || res.watch === undefined) return;
+      var on = res.watch > 0 && (res.now || Date.now()) - res.watch < 45000;
+      var t = on ? "簽核監控運作中" : "簽核監控未啟動(按「簽核」後不會自動執行)";
+      d.className = "watch-dot " + (on ? "is-on" : "is-off");
+      d.title = t;
+      d.setAttribute("aria-label", t);
+    }
+
     // silent=true:背景自動更新。內容沒變就不重畫;使用者正在編輯欄位時先不重畫(下一輪再更新),避免打字被打斷
     function loadForms(silent) {
       return api("signforms_list").then(function (res) {
         if (!alive()) return;   // 這個頁面實例已過期(使用者離開又回來了),不要動新頁面的畫面
         if (!res.ok) throw new Error(res.error || "讀取失敗");
+        setWatchDot(res);
         // 同一張截圖辨識出的幾筆建立時間相同,伺服器回傳的先後不固定 -> 每 10 秒更新時順序會跳動。
         // 這裡固定排序:新的在前,同時間的依單別、單號,最後用 id
         var list = (res.forms || []).slice().sort(function (a, b) {

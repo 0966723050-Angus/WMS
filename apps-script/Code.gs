@@ -427,6 +427,15 @@ function requestPuri_(user, kind) {
 }
 
 // Claude 取請求:有排隊中的請求且目前沒有執行中,就取走並標記為執行中
+// 簽核監控(本機 puri09_watch.py)每 10 秒呼叫 puri09_claim;記下最後一次時間,待簽核清單的燈號用它判斷監控是否在執行
+var WATCH_HB_KEY = 'WATCH_HB';
+function watchBeat_() {
+  try { CacheService.getScriptCache().put(WATCH_HB_KEY, String(Date.now()), 21600); } catch (e) { /* 記不到不影響取請求 */ }
+}
+function watchLast_() {
+  try { return Number(CacheService.getScriptCache().get(WATCH_HB_KEY)) || 0; } catch (e) { return 0; }
+}
+
 function puriClaim_(kind) {
   var K = kindOf_(kind);
   var v = puriView_(kind);
@@ -1439,7 +1448,7 @@ function doPost(e) {
         if (action === 'signprogs_reset') { props_().deleteProperty(SIGN_PROGS_KEY); return json_({ ok: true, progs: null }); }
         return json_(saveSignProgs_(body));
       }
-      if (action === 'signforms_list') return json_({ ok: true, forms: listSignForms_().map(function (f) { f.byName = displayName_(f.by); return f; }) });
+      if (action === 'signforms_list') return json_({ ok: true, forms: listSignForms_().map(function (f) { f.byName = displayName_(f.by); return f; }), watch: watchLast_(), now: Date.now() });
       if (action === 'signforms_save') return json_(saveSignForm_(body, me));
       if (action === 'signforms_add') return json_(addSignForms_(body, me));
       if (action === 'signforms_delete') return json_(deleteSignForm_(body, me));
@@ -1501,7 +1510,7 @@ function doGet(e) {
       var err = checkSyncKey_(p.key);
       if (err) return json_({ ok: false, error: err });
 
-      if (p.action === 'puri09_claim') return json_(puriClaim_('receipt'));
+      if (p.action === 'puri09_claim') { watchBeat_(); return json_(puriClaim_('receipt')); }
       if (p.action === 'puri09_report') return json_(puriReport_(String(p.state || ''), p.msg, 'receipt'));
       if (p.action === 'ret_claim') return json_(puriClaim_('ret'));
       if (p.action === 'ret_report') return json_(puriReport_(String(p.state || ''), p.msg, 'ret'));
