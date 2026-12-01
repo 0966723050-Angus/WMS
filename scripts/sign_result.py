@@ -152,6 +152,8 @@ def fax_done(done, cfg):
             r = json.loads(last[-1]) if last else {"ok": False, "error": (p.stderr or "沒有輸出").strip()[-200:]}
         except Exception as ex:
             r = {"ok": False, "error": str(ex)}
+        if r.get("skipped"):   # 設定為不傳真的廠商(po_fax.NO_FAX_VENDORS,例如台南零用金):釘釘不加傳真那一行
+            continue
         res[key_of(it)] = r
     return res
 

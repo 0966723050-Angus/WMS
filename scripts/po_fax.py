@@ -34,6 +34,8 @@ LOG = os.path.join(HERE, "po_fax.log")
 PDF_DIR = os.path.join(HERE, "fax_pdf")   # 傳真成功的採購單 PDF 留存(使用者 2026-12-01 決定保存 2 個月)
 PDF_PRINTER = "Microsoft Print to PDF"
 KEEP_MONTHS = 2
+# 不傳真的廠商(廠商代號 TC004):使用者 2026-12-01 指定「台南零用金的採購單以後不用傳真」
+NO_FAX_VENDORS = {"T0000014": "台南零用金"}
 
 COMPANY = "銓行應用材料股份有限公司"
 COMPANY_EN = "Alltek Applied Material Co., Ltd."
@@ -465,6 +467,11 @@ def main(argv):
             res.update(ok=True, file=path)
             return out(res)
         # send
+        vcode = str(h.get("TC004") or "").strip()
+        if vcode in NO_FAX_VENDORS and not opt("--to"):
+            res.update(ok=False, skipped=True, error="廠商「%s」設定為不傳真" % NO_FAX_VENDORS[vcode])
+            log("略過 %s:廠商 %s 設定為不傳真" % (res["doc"], vcode))
+            return out(res)
         if (h.get("TC014") or "") != "Y":
             raise RuntimeError("採購單尚未確認(確認碼 %s),不傳真" % (h.get("TC014") or "空白"))
         number = re.sub(r"[^\d]", "", opt("--to") or "") or res["dial"]
