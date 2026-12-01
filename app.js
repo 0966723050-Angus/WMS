@@ -745,11 +745,9 @@
               '<div class="order-row">' +
                 '<div class="order-main">' +
                   '<a class="order-link" href="#/order/' + encodeURIComponent(o.orderNo) + '">' + esc(o.orderNo) + '</a>' +
-                  '<div class="order-prodline">' +
-                    '<span class="order-product" title="' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '">' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '</span>' +
-                    // 備註:WMS.xlsx「在線製令一覽表」H 欄(空白就不顯示)
-                    (o.note ? '<span class="order-note" title="備註:' + esc(o.note) + '">' + esc(o.note) + '</span>' : '') +
-                  '</div>' +
+                  '<span class="order-product" title="' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '">' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '</span>' +
+                  // 備註:WMS.xlsx「在線製令一覽表」H 欄,放在產品品號下一行、黃底(空白就不顯示)
+                  (o.note ? '<div class="order-note-line"><span class="order-note" title="備註:' + esc(o.note) + '">' + esc(o.note) + '</span></div>' : '') +
                   '<span class="order-counts"><span class="cnt-ok">已到料:' + c.arrived + '項</span>' +
                     '<span class="cnt-pending">未到料:' + c.pending + '項</span></span>' +
                   orderQtyHtml(o) +

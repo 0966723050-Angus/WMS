@@ -403,19 +403,17 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 .order-row .order-right { text-align: right; flex-shrink: 0; }
 .order-row { min-height: 100px; }
 .order-row .order-product { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* 品名 + 備註(在線製令一覽表 H 欄):電腦版品名固定寬度,備註方塊對齊成一欄;手機版品名可縮短,備註不換行 */
-.order-prodline { display: flex; align-items: center; gap: 12px; min-width: 0; margin-top: 5px; }
-.order-prodline .order-product { margin-top: 0; flex: 0 1 400px; min-width: 0; }
+/* 備註(在線製令一覽表 H 欄):產品品號下一行的黃底方塊;太長時換行,不撐出橫向捲軸 */
+.order-note-line { margin-top: 5px; min-width: 0; }
 .order-note {
-  flex: 0 1 auto; min-width: 0; max-width: 260px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text);
-  padding: 3px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface);
+  display: inline-block; max-width: 100%;
+  white-space: normal; overflow-wrap: anywhere;
+  font-size: 14px; font-weight: 600; line-height: 1.4; color: #5c4400;
+  padding: 2px 10px; border: 1px solid #f0cf4a; border-radius: 6px; background: #fff3b0;
 }
 @media (max-width: 600px) {
-  .order-prodline { gap: 8px; margin-top: 3px; }
-  .order-prodline .order-product { flex: 1 1 auto; }
-  .order-note { flex: 0 0 auto; max-width: 45%; font-size: 12.5px; padding: 2px 8px; }
+  .order-note-line { margin-top: 4px; }
+  .order-note { font-size: 12.5px; padding: 1px 8px; }
 }
 /* 手機:專案一覽的字小一點,方塊維持一樣大 */
 @media (max-width: 600px) {
