@@ -25,3 +25,4 @@ scripts/sign_vendors.json
 scripts/erpq_sql.log
 *.log
 *.bak_*
+scripts/fax_pdf/

@@ -9,6 +9,7 @@
   python po_fax.py preview 3303 20261120001 [--printer "Microsoft Print to PDF"] [--out x.pdf]   產生預覽(PDF),不傳真
   python po_fax.py send 3303 20261120001 [--to 5050606] [--dry-run]   傳真給廠商(--to 改傳到指定號碼;--dry-run 只產生檔案不送出)
   python po_fax.py number 3303 20261120001                              只查廠商傳真號碼與撥號號碼
+傳真成功後另存一份 PDF 到 scripts/fax_pdf/(檔名含單號、時間、號碼),每次傳真時順便刪掉超過 2 個月的 PDF。
 輸出最後一行是 JSON:{"ok":..., "doc":..., "vendor":..., "fax":..., "dial":..., "error":...}
 """
 import base64
@@ -30,6 +31,9 @@ DEVICE_IP = "10.8.8.228"
 DEVICE_PORT = 9100
 LOCAL_AREA = "06"           # 公司在台南:同區碼不撥區碼
 LOG = os.path.join(HERE, "po_fax.log")
+PDF_DIR = os.path.join(HERE, "fax_pdf")   # 傳真成功的採購單 PDF 留存(使用者 2026-12-01 決定保存 2 個月)
+PDF_PRINTER = "Microsoft Print to PDF"
+KEEP_MONTHS = 2
 
 COMPANY = "銓行應用材料股份有限公司"
 COMPANY_EN = "Alltek Applied Material Co., Ltd."
@@ -389,6 +393,50 @@ def to_fax_job(prn, number, name, docname):
     return ("\n".join(lines) + "\n").encode("utf-8") + body
 
 
+def _months_ago(d, n):
+    m = d.month - n
+    y = d.year + (m - 1) // 12
+    m = (m - 1) % 12 + 1
+    last = [31, 29 if y % 4 == 0 and (y % 100 or y % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]
+    return d.replace(year=y, month=m, day=min(d.day, last))
+
+
+def purge_pdfs(now=None):
+    """刪除 fax_pdf 內修改時間早於 KEEP_MONTHS 個月前的 PDF。回傳刪除數。"""
+    if not os.path.isdir(PDF_DIR):
+        return 0
+    cutoff = _months_ago(now or datetime.datetime.now(), KEEP_MONTHS).timestamp()
+    n = 0
+    for fn in os.listdir(PDF_DIR):
+        p = os.path.join(PDF_DIR, fn)
+        if fn.lower().endswith(".pdf") and os.path.isfile(p) and os.path.getmtime(p) < cutoff:
+            try:
+                os.remove(p)
+                n += 1
+            except Exception:
+                pass
+    if n:
+        log("清除 %d 個超過 %d 個月的傳真 PDF" % (n, KEEP_MONTHS))
+    return n
+
+
+def archive_pdf(h, lines, dt, dn, number):
+    """傳真成功後留一份 PDF(fax_pdf\\PO_單別-單號_yyyymmdd-HHMMSS_號碼.pdf);失敗只記 log,不影響傳真結果。"""
+    try:
+        os.makedirs(PDF_DIR, exist_ok=True)
+        path = os.path.join(PDF_DIR, "PO_%s-%s_%s_%s.pdf" % (dt, dn, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"), number))
+        render(h, lines, PDF_PRINTER, path)
+        return path
+    except Exception as ex:
+        log("PDF 留存失敗 %s-%s:%s" % (dt, dn, ex))
+        return ""
+    finally:
+        try:
+            purge_pdfs()
+        except Exception as ex:
+            log("清除舊傳真 PDF 失敗:%s" % ex)
+
+
 def send_raw(data):
     with socket.create_connection((DEVICE_IP, DEVICE_PORT), timeout=30) as s:
         s.sendall(data)
@@ -437,6 +485,7 @@ def main(argv):
             send_raw(job)
             res.update(ok=True, sentAt=datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
             log("傳真 %s → %s(%s)%d 頁" % (res["doc"], number, res["vendor"], res["pages"]))
+            res["pdf"] = archive_pdf(h, lines, dt, dn, number)
         try:
             os.remove(tmp)
         except Exception:
