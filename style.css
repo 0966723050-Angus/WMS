@@ -181,6 +181,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
   word-break: break-word;
 }
 
+/* 標題首字母(W/M/S)紅色粗體;標題列為深色底,用亮紅確保可讀 */
+.cap { font-weight: 900; color: #ff4d4f; }
+.login-card h1 .cap { color: #d32f2f; }
+
 @media (max-width: 400px) {
   .brand-title { font-size: 13.5px; }
 }

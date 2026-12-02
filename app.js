@@ -299,7 +299,7 @@
     app.innerHTML =
       '<div class="login-card">' +
         '<img class="login-logo" src="icons/atk-logo.png" alt="ATK" />' +
-        '<h1>Warehouse Management System</h1>' +
+        '<h1><b class="cap">W</b>arehouse <b class="cap">M</b>anagement <b class="cap">S</b>ystem</h1>' +
         '<p class="login-sub">僅限授權的 ATK 同仁使用<br>請以公司 Google 帳號登入</p>' +
         '<div id="g-btn" class="g-btn"></div>' +
         '<p class="login-msg" id="login-msg">' + esc(message || "") + '</p>' +
