@@ -167,10 +167,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
   width: auto;
   flex-shrink: 0;
   object-fit: contain;
-  background: #fff;
+  background: transparent; /* 與標題列同色(不再用白底) */
   border-radius: 8px;
   padding: 4px 7px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .brand-title {
