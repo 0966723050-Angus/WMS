@@ -1423,7 +1423,7 @@
         '<div class="sign-foot">' +
           '<button type="button" class="btn btn-secondary btn-sm" id="sign-clear">全部清除</button>' +
           '<button type="button" class="btn btn-secondary btn-sm sign-view-btn" id="sign-view" disabled title="查詢勾選的表單在 ERP 的內容(單頭與單身)">查看</button>' +
-          '<button type="button" class="btn btn-secondary btn-sm sign-done-btn" id="sign-done" disabled title="勾選的表單已經簽核完成:從清單刪除,並發「簽核通過」通知到釘釘">已完成</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm sign-done-btn" id="sign-done" disabled title="勾選的表單已經簽核完成:從清單刪除,並發「簽核通過」通知到釘釘;採購單會同時傳真給廠商">已完成</button>' +
           '<button type="button" class="btn" id="sign-ok" disabled>簽核</button>' +
         '</div>' +
         '<p class="sign-note" id="sign-note"></p>' +
@@ -1963,20 +1963,21 @@
     });
 
 
-    // ---- 已完成:勾選的表單已經簽核完成(例如自己在 ERP 簽完):從清單刪除,並發「簽核通過」通知到釘釘 ----
+    // ---- 已完成:勾選的表單已經簽核完成(例如自己在 ERP 簽完):從清單刪除,並發「簽核通過」通知到釘釘;採購單由電腦端 dingtalk_notify 傳真 ----
     $("sign-done").addEventListener("click", function () {
       var sel = forms.filter(function (f) { return picked[f.id]; });
       if (!sel.length || doneBusy || checking) return;
       if (sel.length > 30) { msg("一次最多標示 30 張已完成"); return; }
+      var hasPo = sel.some(function (f) { return String(f.prog || "").toUpperCase() === "PURI07"; });   // 採購單「已完成」也會傳真給廠商
       var lines = sel.slice(0, 12).map(function (f) { return (f.name || f.prog) + " " + f.docType + "-" + f.docNo + (f.vendor ? " · " + f.vendor : ""); }).join("\n");
       if (!window.confirm("確定這 " + sel.length + " 張表單已經簽核完成嗎?\n\n" + lines + (sel.length > 12 ? "\n…" : "") +
-        "\n\n按確定後會從待簽核清單刪除,並發送「簽核通過」通知到釘釘。")) return;
+        "\n\n按確定後會從待簽核清單刪除,並發送「簽核通過」通知到釘釘" + (hasPo ? ";採購單會同時傳真給廠商(ERP 須已確認)。" : "。"))) return;
       doneBusy = true; updateButtons(); msg("處理中…");
       api("signforms_done", { ids: sel.map(function (f) { return f.id; }) }).then(function (res) {
         if (!res.ok) throw new Error(res.error || "處理失敗");
         sel.forEach(function (f) { delete picked[f.id]; });
         msg(res.missing ? "有 " + res.missing + " 張已經不在清單中(可能被別人處理了)" : "");
-        showToast("已完成 " + res.done + " 張,稍後發送釘釘通知");
+        showToast("已完成 " + res.done + " 張,稍後發送釘釘通知" + (hasPo ? "並傳真採購單" : ""));
         return loadForms();
       }).catch(function (err) {
         if (session) msg(err.message);
