@@ -33,12 +33,12 @@
     return n.toLocaleString("zh-Hant");
   }
 
-  // 單位成本:至少 2 位、最多 4 位小數;沒有資料顯示「-」
+  // 單位成本:四捨五入到整數顯示;沒有資料顯示「-」
   function fmtCost(v) {
     if (v === null || v === undefined || v === "") return "-";
     var n = Number(v);
     if (isNaN(n)) return esc(v);
-    return n.toLocaleString("zh-Hant", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    return n.toLocaleString("zh-Hant", { maximumFractionDigits: 0 });
   }
 
   function joinLines(arr) {
@@ -2679,6 +2679,7 @@
   // ---------- Storage / inventory lookup (with edit) ----------
 
   var storageQuery = "";
+  var storageSelected = {}; // 勾選要合計的庫存項目(storageKey -> true);改關鍵字就清空
   var STORAGE_MAX_SHOW = 100; // 關鍵字太短時結果可能上千筆,只顯示前 100 筆
   var PENDING_KEY = "wms_pending_edits";
   var PENDING_TTL_MS = 24 * 60 * 60 * 1000;
@@ -2769,6 +2770,11 @@
       '</button>' +
     '</div>';
     html += '<p class="result-count" id="storage-result-count"></p>';
+    html += '<div class="storage-pickbar" id="storage-pickbar" hidden>' +
+      '<label class="storage-pickall"><input type="checkbox" id="storage-all" />全選</label>' +
+      '<span id="storage-picked"></span>' +
+      '<button class="btn" id="storage-sum" type="button">合計</button>' +
+    '</div>';
     html += '<div id="storage-container"></div>';
     app.innerHTML = html;
 
@@ -2776,18 +2782,35 @@
     var clearBtn = document.getElementById("storage-clear");
     searchInput.addEventListener("input", function (e) {
       storageQuery = e.target.value;
+      storageSelected = {};
       clearBtn.hidden = !storageQuery;
       renderStorageResults();
     });
     clearBtn.addEventListener("click", function () {
       storageQuery = "";
+      storageSelected = {};
       searchInput.value = "";
       clearBtn.hidden = true;
       renderStorageResults();
       searchInput.focus();
     });
     document.getElementById("storage-export").addEventListener("click", exportStorageToExcel);
+    document.getElementById("storage-all").addEventListener("change", function (e) {
+      var on = e.target.checked;
+      Array.prototype.forEach.call(document.querySelectorAll("#storage-container .storage-pick"), function (box) {
+        box.checked = on;
+        setStoragePick(box.getAttribute("data-key"), on);
+      });
+      updateStoragePickbar();
+    });
+    document.getElementById("storage-sum").addEventListener("click", openStorageSumDialog);
+    document.getElementById("storage-container").addEventListener("change", function (e) {
+      if (!e.target.classList.contains("storage-pick")) return;
+      setStoragePick(e.target.getAttribute("data-key"), e.target.checked);
+      updateStoragePickbar();
+    });
     document.getElementById("storage-container").addEventListener("click", function (e) {
+      if (e.target.closest && e.target.closest(".storage-pick-wrap")) return; // 勾選不開編輯視窗
       var card = e.target.closest ? e.target.closest(".material-card[data-row]") : null;
       if (!card) return;
       var row = parseInt(card.getAttribute("data-row"), 10);
@@ -2818,6 +2841,66 @@
     return results;
   }
 
+  function storageKey(r) { return r.row ? "r" + r.row : "c" + r.code; }
+
+  function setStoragePick(key, on) {
+    if (on) storageSelected[key] = true; else delete storageSelected[key];
+  }
+
+  function pickedStorageItems() {
+    return (storageMatches() || []).filter(function (r) { return storageSelected[storageKey(r)]; });
+  }
+
+  // 勾選列:只有看得到成本的帳號才顯示
+  function updateStoragePickbar() {
+    var bar = document.getElementById("storage-pickbar");
+    if (!bar) return;
+    var boxes = document.querySelectorAll("#storage-container .storage-pick");
+    bar.hidden = !boxes.length;
+    var shown = 0;
+    Array.prototype.forEach.call(boxes, function (box) { if (box.checked) shown++; });
+    var all = document.getElementById("storage-all");
+    all.checked = !!boxes.length && shown === boxes.length;
+    all.indeterminate = shown > 0 && shown < boxes.length;
+    document.getElementById("storage-picked").textContent = "已勾選 " + shown + " / " + boxes.length + " 項";
+    document.getElementById("storage-sum").disabled = !shown;
+  }
+
+  // 合計:各勾選項目的 庫存數量 × 單位成本,加總後才四捨五入
+  function openStorageSumDialog() {
+    var items = pickedStorageItems();
+    if (!items.length || !showCost()) return;
+    var total = 0, missing = 0;
+    var lines = items.map(function (r) {
+      var c = costOf(r.code), q = Number(r.stockQty) || 0;
+      var has = !(c === null || c === undefined || c === "" || isNaN(Number(c)));
+      var sub = has ? q * Number(c) : null;
+      if (has) total += sub; else missing++;
+      return '<li><div><div class="material-code">' + esc(r.code) + '</div>' +
+        '<div class="material-name">' + esc(r.name) + '</div>' +
+        (r.spec ? '<div class="material-spec">' + esc(r.spec) + '</div>' : '') +
+        '<div class="material-spec">' + (fmtNum(q) || 0) + ' × ' + fmtCost(c) + '</div></div>' +
+        '<b>' + fmtCost(sub) + '</b></li>';
+    }).join("");
+    var modal = el(
+      '<div class="modal-backdrop">' +
+        '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="sum-title">' +
+          '<h2 id="sum-title">勾選項目合計</h2>' +
+          '<div class="storage-sum-total"><span>共 ' + items.length + ' 項</span><span>總成本 <b>' + fmtCost(total) + '</b></span></div>' +
+          (missing ? '<p class="material-spec">' + missing + ' 項沒有單位成本,未計入總成本</p>' : '') +
+          '<ul class="storage-sum-list">' + lines + '</ul>' +
+          '<div class="modal-actions"><button type="button" class="btn" id="sum-close">關閉</button></div>' +
+        '</div>' +
+      '</div>'
+    );
+    function close() { document.removeEventListener("keydown", onKey); modal.remove(); }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    modal.addEventListener("click", function (e) { if (e.target === modal || e.target.id === "sum-close") close(); });
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", close, { once: true });
+    document.body.appendChild(modal);
+  }
+
   // 把目前查詢到的全部結果(不受畫面只顯示前幾筆的限制)下載成 Excel
   function exportStorageToExcel() {
     var results = storageMatches();
@@ -2836,6 +2919,12 @@
     });
     var ws = XLSX.utils.json_to_sheet(sheetRows);
     ws["!cols"] = [{ wch: 14 }, { wch: 22 }, { wch: 36 }, { wch: 10 }].concat(withCost ? [{ wch: 10 }] : []).concat([{ wch: 12 }, { wch: 14 }, { wch: 12 }]);
+    if (withCost) {
+      for (var i = 1; i <= sheetRows.length; i++) {
+        var cell = ws[XLSX.utils.encode_cell({ r: i, c: 4 })];
+        if (cell && cell.t === "n") cell.z = "#,##0";
+      }
+    }
     var wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "庫存查詢");
     var d = new Date();
@@ -2857,6 +2946,7 @@
     if (!results) {
       if (countEl) countEl.textContent = "";
       container.innerHTML = '<div class="empty-state">請輸入關鍵字開始查詢</div>';
+      updateStoragePickbar();
       return;
     }
 
@@ -2872,6 +2962,7 @@
 
     if (!results.length) {
       container.innerHTML = '<div class="empty-state">查無符合的物料</div>';
+      updateStoragePickbar();
       return;
     }
 
@@ -2881,7 +2972,9 @@
       return (
         '<div class="material-card' + (editable ? ' editable' : '') + '"' + (editable ? ' data-row="' + r.row + '"' : '') + '>' +
           '<div class="material-card-top">' +
-            '<div>' +
+            (showCost() ? '<label class="storage-pick-wrap"><input type="checkbox" class="storage-pick" data-key="' + esc(storageKey(r)) + '" aria-label="勾選 ' + esc(r.code) + '"' +
+              (storageSelected[storageKey(r)] ? ' checked' : '') + ' /></label>' : '') +
+            '<div class="storage-card-main">' +
               '<div class="material-code">' + esc(r.code) + '</div>' +
               '<div class="material-name">' + esc(r.name) + '</div>' +
               (r.spec ? '<div class="material-spec">' + esc(r.spec) + '</div>' : '') +
@@ -2901,6 +2994,7 @@
         '</div>'
       );
     }).join("") + '</div>';
+    updateStoragePickbar();
   }
 
   function distinctValues(field) {

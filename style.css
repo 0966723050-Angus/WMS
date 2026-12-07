@@ -1845,3 +1845,18 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
   .erpq-ivq td[data-k="各庫庫存"] { order: 12; }
   .erpq-ivq td[data-k="歷史異動"] { order: 13; }
 }
+
+/* 庫存查詢:勾選與合計 */
+.storage-pickbar { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; }
+.storage-pickbar[hidden] { display: none; }
+.storage-pickbar .btn { margin-left: auto; height: 40px; padding: 0 22px; }
+.storage-pickbar .btn:disabled { opacity: 0.45; cursor: default; }
+.storage-pickall { display: flex; align-items: center; gap: 6px; padding: 8px 0; cursor: pointer; }
+.storage-pickall input, .storage-pick { width: 20px; height: 20px; margin: 0; }
+.storage-pick-wrap { flex: 0 0 auto; align-self: flex-start; padding: 2px 10px 10px 0; cursor: pointer; }
+.storage-card-main { flex: 1 1 auto; min-width: 0; }
+.storage-sum-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+.storage-sum-total b { font-size: 22px; }
+.storage-sum-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: 45vh; overflow-y: auto; }
+.storage-sum-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(128,128,128,0.3); }
+.storage-sum-list li > div { min-width: 0; overflow-wrap: anywhere; }
