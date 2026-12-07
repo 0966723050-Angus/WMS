@@ -2866,21 +2866,19 @@
     document.getElementById("storage-sum").disabled = !shown;
   }
 
-  // 合計:各勾選項目的 庫存數量 × 單位成本,加總後才四捨五入
+  // 合計:勾選項目的單位成本加總(不乘庫存數量),加總後才四捨五入
   function openStorageSumDialog() {
     var items = pickedStorageItems();
     if (!items.length || !showCost()) return;
     var total = 0, missing = 0;
     var lines = items.map(function (r) {
-      var c = costOf(r.code), q = Number(r.stockQty) || 0;
+      var c = costOf(r.code);
       var has = !(c === null || c === undefined || c === "" || isNaN(Number(c)));
-      var sub = has ? q * Number(c) : null;
-      if (has) total += sub; else missing++;
+      if (has) total += Number(c); else missing++;
       return '<li><div><div class="material-code">' + esc(r.code) + '</div>' +
         '<div class="material-name">' + esc(r.name) + '</div>' +
-        (r.spec ? '<div class="material-spec">' + esc(r.spec) + '</div>' : '') +
-        '<div class="material-spec">' + (fmtNum(q) || 0) + ' × ' + fmtCost(c) + '</div></div>' +
-        '<b>' + fmtCost(sub) + '</b></li>';
+        (r.spec ? '<div class="material-spec">' + esc(r.spec) + '</div>' : '') + '</div>' +
+        '<b>' + fmtCost(c) + '</b></li>';
     }).join("");
     var modal = el(
       '<div class="modal-backdrop">' +
