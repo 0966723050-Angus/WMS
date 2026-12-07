@@ -89,7 +89,7 @@
 
   function getProjectFilterState(code) {
     if (!projectFilterState[code]) {
-      projectFilterState[code] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "" };
+      projectFilterState[code] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "", prod: "" };
     }
     return projectFilterState[code];
   }
@@ -3680,8 +3680,8 @@
   // 物料明細「清除」鍵:清空搜尋欄、篩選恢復成全部,再重畫清單
   function bindMaterialClear(ids, f, rerender) {
     document.getElementById(ids.clear).addEventListener("click", function () {
-      f.query = ""; f.status = ""; f.issueStatus = ""; f.poStatus = ""; f.matType = "";
-      [ids.search, ids.status, ids.issueStatus, ids.poStatus, ids.matType].forEach(function (id) {
+      f.query = ""; f.status = ""; f.issueStatus = ""; f.poStatus = ""; f.matType = ""; f.prod = "";
+      [ids.search, ids.status, ids.issueStatus, ids.poStatus, ids.matType, ids.prod].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.value = "";
       });
@@ -3696,7 +3696,22 @@
     return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || a.localeCompare(b); });
   }
 
-  function toolbarHtml(ids, f, exportLabel, rows) {
+  // 產品品號篩選(專案頁):該專案製令中 AY 開頭的產品品號,選項帶產品品名
+  function prodSelectHtml(id, selected, orders) {
+    var names = {};
+    orders.forEach(function (o) {
+      var c = String(o.productCode || "").trim();
+      if (/^AY/i.test(c) && !names[c]) names[c] = String(o.productName || "").trim();
+    });
+    return '<select id="' + id + '" class="sel-prod" aria-label="產品品號">' +
+      '<option value="">產品品號:全部</option>' +
+      Object.keys(names).sort().map(function (c) {
+        return '<option value="' + esc(c) + '"' + (selected === c ? " selected" : "") + '>' + esc(c + (names[c] ? "  " + names[c] : "")) + '</option>';
+      }).join("") +
+    '</select>';
+  }
+
+  function toolbarHtml(ids, f, exportLabel, rows, orders) {
     var types = matTypeOptions(rows);
     if (f.matType && types.indexOf(f.matType) === -1) types.push(f.matType);
     return (
@@ -3721,6 +3736,7 @@
           '<option value=""' + (!f.matType ? " selected" : "") + '>材料型態:全部</option>' +
           types.map(function (t) { return '<option value="' + esc(t) + '"' + (f.matType === t ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") +
         '</select>' +
+        (orders ? prodSelectHtml(ids.prod, f.prod, orders) : '') +
         '<button class="btn btn-secondary btn-mat-clear" id="' + ids.clear + '" type="button" title="清除搜尋欄並把篩選恢復成全部">清除</button>' +
         '<button class="btn btn-export" id="' + ids.exportBtn + '" type="button">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>' +
@@ -3744,10 +3760,10 @@
     var html = '';
     html += '<div class="breadcrumb"><a href="#/">首頁</a> / ' + esc(project.code) + '</div>';
     html += '<h1 class="page-title">' + esc(project.code) + '<span class="sub">' + esc(project.name) + ' · 共 ' + project.orders.length + ' 筆製令</span></h1>';
-    var pIds = { search: "project-search", status: "project-status", issueStatus: "project-issue-status", poStatus: "project-po-status", matType: "project-mat-type", exportBtn: "project-export", clear: "project-clear" };
+    var pIds = { search: "project-search", status: "project-status", issueStatus: "project-issue-status", poStatus: "project-po-status", matType: "project-mat-type", exportBtn: "project-export", clear: "project-clear", prod: "project-prod" };
     var projRows = [];
     project.orders.forEach(function (o) { projRows = projRows.concat(state.data.materials[o.orderNo] || []); });
-    html += toolbarHtml(pIds, f, "下載為 Excel (全部製令)", projRows);
+    html += toolbarHtml(pIds, f, "下載為 Excel (全部製令)", projRows, project.orders);
     html += '<p class="result-count" id="project-result-count"></p>';
 
     project.orders.forEach(function (o) {
@@ -3785,6 +3801,10 @@
       getProjectFilterState(code).matType = e.target.value;
       renderProjectMaterials(project);
     });
+    document.getElementById("project-prod").addEventListener("change", function (e) {
+      getProjectFilterState(code).prod = e.target.value;
+      renderProjectMaterials(project);
+    });
     bindMaterialClear(pIds, getProjectFilterState(code), function () { renderProjectMaterials(project); });
     document.getElementById("project-export").addEventListener("click", function () {
       exportProjectToExcel(project);
@@ -3796,16 +3816,19 @@
   function renderProjectMaterials(project) {
     var f = getProjectFilterState(project.code);
     var filtering = !!(f.query.trim() || f.status || f.issueStatus || f.poStatus || f.matType);
+    // 資料更新後原本選的品號可能已不在專案內,視為全部
+    var prod = project.orders.some(function (o) { return String(o.productCode || "").trim() === f.prod; }) ? f.prod : "";
     var totalAll = 0, totalMatched = 0, sectionsWithResults = 0;
 
     project.orders.forEach(function (o) {
       var allRows = state.data.materials[o.orderNo] || [];
       var rows = filterRows(allRows, f);
       totalAll += allRows.length;
-      totalMatched += rows.length;
+      var otherProd = !!prod && String(o.productCode || "").trim() !== prod;
+      if (!otherProd) totalMatched += rows.length;
 
       var sectionEl = document.getElementById("order-" + o.orderNo);
-      if (filtering && rows.length === 0) {
+      if (otherProd || (filtering && rows.length === 0)) {
         if (sectionEl) sectionEl.style.display = "none";
         return;
       }
@@ -3817,7 +3840,7 @@
     var countEl = document.getElementById("project-result-count");
     if (countEl) {
       countEl.textContent = "顯示 " + totalMatched + " / " + totalAll + " 筆物料" +
-        (filtering ? "(符合條件的製令: " + sectionsWithResults + " / " + project.orders.length + ")" : "");
+        (filtering || prod ? "(符合條件的製令: " + sectionsWithResults + " / " + project.orders.length + ")" : "");
     }
   }
 
