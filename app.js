@@ -2755,11 +2755,11 @@
   function renderStorage(app) {
     var html = '';
     html += '<div class="breadcrumb"><a href="#/">首頁</a> / 庫存查詢</div>';
-    html += '<h1 class="page-title">庫存查詢<span class="sub">材料品號/品名/規格/類別皆可用關鍵字查詢' +
+    html += '<h1 class="page-title">庫存查詢<span class="sub">材料品號/品名/規格/類別皆可用關鍵字查詢,空格分隔可同時篩選' +
       (can("edit") ? ';點擊卡片可編輯類別/儲放地點/儲位' : '') + '</span></h1>';
     html += '<div class="toolbar storage-toolbar">' +
       '<div class="search-wrap">' +
-        '<input type="search" id="storage-search" placeholder="輸入材料品號、品名、規格或類別關鍵字" autocomplete="off" value="' + esc(storageQuery) + '" />' +
+        '<input type="search" id="storage-search" placeholder="輸入品號、品名、規格或類別,空格分隔多個關鍵字" autocomplete="off" value="' + esc(storageQuery) + '" />' +
         '<button type="button" class="search-clear" id="storage-clear" aria-label="清除搜尋"' + (storageQuery ? '' : ' hidden') + '>' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
         '</button>' +
@@ -2825,15 +2825,15 @@
     });
   }
 
-  // 依關鍵字篩出的全部結果(已排序);沒有關鍵字時回傳 null
+  // 依關鍵字篩出的全部結果(已排序);空格分隔多個關鍵字,須全部符合(各自可落在不同欄位);沒有關鍵字時回傳 null
   function storageMatches() {
-    var q = storageQuery.trim().toLowerCase();
-    if (!q) return null;
+    var words = storageQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return null;
     var results = (state.data.storageItems || []).map(effectiveItem).filter(function (r) {
-      return r.code.toLowerCase().indexOf(q) !== -1 ||
-        r.name.toLowerCase().indexOf(q) !== -1 ||
-        r.spec.toLowerCase().indexOf(q) !== -1 ||
-        r.category.toLowerCase().indexOf(q) !== -1;
+      var fields = [r.code, r.name, r.spec, r.category].map(function (v) { return v.toLowerCase(); });
+      return words.every(function (w) {
+        return fields.some(function (v) { return v.indexOf(w) !== -1; });
+      });
     });
     results.sort(function (a, b) {
       return a.code < b.code ? -1 : a.code > b.code ? 1 : (a.row || 0) - (b.row || 0);
