@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -59,6 +60,11 @@ def call(endpoint, params):
         try:
             with urllib.request.urlopen(url, timeout=30) as resp:
                 return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as ex:
+            if ex.code == 429:   # 請求過多:馬上重試只會更糟,直接交給下一輪(下一分鐘)再試
+                raise
+            last = ex
+            time.sleep(2)
         except Exception as ex:
             last = ex
             time.sleep(2)
