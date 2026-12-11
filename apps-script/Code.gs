@@ -438,15 +438,27 @@ function puriView_(kind) {
   return { ok: true, queued: req, status: st };
 }
 
-function requestPuri_(user, kind) {
+function requestPuri_(user, kind, rows) {
   var K = kindOf_(kind);
   var v = puriView_(kind);
   if (v.queued) return { ok: false, error: '已有' + K.label + '請求排隊中,請稍候' };
   if (v.status && v.status.state === 'running') return { ok: false, error: K.label + '正在執行中' };
   var dn = listDeletes_(kind).length;   // 有刪除還沒同步到 Excel,這時送出會把已刪除的列也建成單據
   if (dn) return { ok: false, error: '還有 ' + dn + ' 筆刪除正在同步到 Excel(約 5 分鐘內),請稍後再確認' };
-  props_().setProperty(K.reqKey, JSON.stringify({ ts: Date.now(), by: user.email }));
+  // 使用者在畫面上看到的列:電腦端只建這幾列的單
+  var seen = (Array.isArray(rows) ? rows : []).slice(0, RSNAP_MAX_ROWS).map(function (r) {
+    r = r || {};
+    return { v: clip_(r.v, 20), p: clip_(r.p, 32), c: clip_(r.c, 32), q: Number(r.q) || 0, dt: clip_(r.dt, 12), dn: clip_(r.dn, 24) };
+  });
+  if (!seen.length) return { ok: false, error: '沒有收到清單內容,請重新整理網站後再試' };
+  props_().setProperty(K.reqKey, JSON.stringify({ ts: Date.now(), by: user.email, rows: seen }));
   return { ok: true };
+}
+
+// 電腦端建單前查詢:網站送出的簽核執行中時,回傳可處理的列;否則 rows = null(在對話中手動執行,處理整張工作表)
+function puriAllow_(kind) {
+  var st = puriView_(kind).status;
+  return { ok: true, rows: st && st.state === 'running' && st.rows ? st.rows : null };
 }
 
 // Claude 取請求:有排隊中的請求且目前沒有執行中,就取走並標記為執行中
@@ -465,7 +477,7 @@ function puriClaim_(kind) {
   if (!v.queued) return { ok: true, pending: false };
   if (v.status && v.status.state === 'running') return { ok: true, pending: false, busy: true };
   props_().deleteProperty(K.reqKey);
-  props_().setProperty(K.statusKey, JSON.stringify({ state: 'running', msg: '', ts: Date.now(), by: v.queued.by }));
+  props_().setProperty(K.statusKey, JSON.stringify({ state: 'running', msg: '', ts: Date.now(), by: v.queued.by, rows: v.queued.rows }));
   return { ok: true, pending: true, request: v.queued };
 }
 
@@ -1459,7 +1471,7 @@ function doPost(e) {
     }
     if (action === 'puri09_status' || action === 'puri09_request') {
       if (!me.perms.erp_receipt) return denied_('進貨單簽核');
-      return json_(action === 'puri09_request' ? requestPuri_(me, 'receipt') : puriView_('receipt'));
+      return json_(action === 'puri09_request' ? requestPuri_(me, 'receipt', body.rows) : puriView_('receipt'));
     }
     if (action.indexOf('sign') === 0 && ['signprogs_get', 'signprogs_save', 'signprogs_reset', 'signforms_list', 'signforms_save', 'signforms_add', 'signforms_delete', 'signforms_done', 'sign_status', 'sign_request',
         'signimg_upload', 'signimg_list'].indexOf(action) !== -1) {
@@ -1495,7 +1507,7 @@ function doPost(e) {
     }
     if (action === 'ret_status' || action === 'ret_request') {
       if (!me.perms.erp_return) return denied_('退貨單簽核');
-      return json_(action === 'ret_request' ? requestPuri_(me, 'ret') : puriView_('ret'));
+      return json_(action === 'ret_request' ? requestPuri_(me, 'ret', body.rows) : puriView_('ret'));
     }
     if (action === 'sched_get' || action === 'sched_set' || action === 'sched_delete') {
       if (!me.isAdmin) return json_({ ok: false, error: '只有管理者可以使用' });
@@ -1529,7 +1541,7 @@ function doGet(e) {
   try {
     if (p.action === 'pull' || p.action === 'ack' || p.action === 'set_data_key' || p.action === 'set_cost_key' || p.action === 'get_keys' || p.action === 'rotate_keys' || p.action === 'wms_report' ||
         p.action === 'puri09_claim' || p.action === 'puri09_report' || p.action === 'ret_claim' || p.action === 'ret_report' ||
-        p.action === 'sign_claim' || p.action === 'sign_report' || p.action === 'sign_ack' || p.action === 'sign_notify_ack' || p.action === 'sign_done_ack' || p.action === 'notify_report' || p.action === 'signimg_get' || p.action === 'signimg_report' || p.action === 'erpq_claim') {
+        p.action === 'sign_claim' || p.action === 'sign_report' || p.action === 'sign_ack' || p.action === 'sign_notify_ack' || p.action === 'sign_done_ack' || p.action === 'notify_report' || p.action === 'signimg_get' || p.action === 'signimg_report' || p.action === 'erpq_claim' || p.action === 'puri_allow') {
       var err = checkSyncKey_(p.key);
       if (err) return json_({ ok: false, error: err });
 
@@ -1539,6 +1551,7 @@ function doGet(e) {
       if (p.action === 'ret_report') return json_(puriReport_(String(p.state || ''), p.msg, 'ret'));
       if (p.action === 'sign_claim') return json_(puriClaim_('sign'));
       if (p.action === 'erpq_claim') return json_(erpqClaim_());
+      if (p.action === 'puri_allow') return json_(puriAllow_(p.kind === 'ret' ? 'ret' : 'receipt'));
       if (p.action === 'sign_ack') return json_(signAck_(p.ts, p.msg));
       if (p.action === 'sign_notify_ack') return json_(signNotifyAck_(p.ids));
       if (p.action === 'sign_done_ack') return json_(signDoneAck_(p.ids));

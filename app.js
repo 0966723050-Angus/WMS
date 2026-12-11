@@ -922,7 +922,7 @@
         } else {
           var when = new Date(snap.ts).toLocaleString("zh-TW", { hour12: false });
           html += '<div class="rcv-count">共 ' + (snap.total || curRows.length) + ' 筆' + K.doneWord + '(清單更新:' + esc(when) + ')' +
-            (snap.total > curRows.length ? ',僅列出前 ' + curRows.length + ' 筆' : '') + '</div>';
+            (snap.total > curRows.length ? ',僅列出前 ' + curRows.length + ' 筆,本次只處理列出的' : '') + '</div>';
           html += curRows.length ? curRows.map(function (r, i) { return itemHtml(r, r.del ? "deleting" : "sheet", i); }).join("")
             : '<div class="empty-state">「' + esc(K.sheet) + '」工作表目前沒有資料</div>';
         }
@@ -976,7 +976,11 @@
     okBtn.addEventListener("click", function () {
       okBtn.disabled = true;
       msg.textContent = "送出中…";
-      api(K.reqApi).then(function (res) {
+      // 只簽核畫面上看到的這幾列;之後才寫進工作表的列留到下次
+      var seen = curRows.filter(function (r) { return !r.del; }).map(function (r) {
+        return { v: r.v, p: r.p, c: r.c, q: r.q, dt: r.dt, dn: r.dn };
+      });
+      api(K.reqApi, { rows: seen }).then(function (res) {
         if (!res.ok) throw new Error(res.error || "送出失敗");
         close();
         showToast("已送出" + K.title + "請求");
