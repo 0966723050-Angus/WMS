@@ -838,6 +838,9 @@ function requestSign_(body, user) {
   for (var i = 0; i < ids.length; i++) {
     var r = byId[ids[i]];
     if (!r) return { ok: false, error: '有表單已經不存在,請重新整理後再勾選' };
+    if (!body.checked || body.checked[r.id] !== r.prog + '|' + r.docType + '|' + r.docNo) {
+      return { ok: false, error: r.docType + '-' + r.docNo + ' 的內容在檢查後有變動,沒有送簽,請重新整理後再勾選' };
+    }
     items.push({ id: r.id, name: r.name || '', prog: r.prog, docType: r.docType, docNo: r.docNo, vendor: r.vendor || '', by: displayName_(r.by), img: r.imgUrl || '' });   // by = 上傳者姓名(寫進待簽核清單「上傳者」欄)
   }
   props_().setProperty(KINDS.sign.reqKey, JSON.stringify({ ts: Date.now(), by: user.email, items: items }));

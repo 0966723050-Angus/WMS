@@ -1955,7 +1955,10 @@
         }
         if (!good.length) { msg("沒有可以送簽的表單"); return; }
         msg("送出中…");
-        return api("sign_request", { ids: good.map(function (f) { return f.id; }) }).then(function (res) {
+        // 一併送出剛檢查過的單號;檢查期間被別人改掉的,伺服器會拒絕
+        var checked = {};
+        good.forEach(function (f) { checked[f.id] = f.prog + "|" + f.docType + "|" + f.docNo; });
+        return api("sign_request", { ids: good.map(function (f) { return f.id; }), checked: checked }).then(function (res) {
           if (!res.ok) throw new Error(res.error || "送出失敗");
           msg("");
           showToast("已送出,稍後寫入待簽核清單");
