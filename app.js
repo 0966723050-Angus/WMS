@@ -3327,7 +3327,8 @@
       if (h.kind === "進貨") { cands.push(h); net += Number(h.qty) || 0; } else { net -= Number(h.qty) || 0; }
     });
     if (!cands.length || !(net > 0)) return null;
-    return { cands: cands.slice().reverse(), net: net };
+    net = Math.round(net * 1000) / 1000;
+    return { cands: cands.slice().reverse(), net: net, pos: byPo.length ? Object.keys(pos) : [] };
   }
 
   function returnBtnHtml(r) {
@@ -3351,7 +3352,7 @@
       var q = Number(h.qty) || 0;
       return { po: h.po, vendor: h.vendor || vendorOf[h.po] || "", docType: h.docType, docNo: h.docNo, qty: q, defQty: Math.min(q, info.net) };
     });
-    openReceiveDialog(r, { mode: "return", pairs: pairs, qty: pairs[0].defQty });
+    openReceiveDialog(r, { mode: "return", pairs: pairs, qty: pairs[0].defQty, net: info.net, netPos: info.pos });
   }
 
   // opts(可省略): { mode: "return"(退料,多進貨單別/單號欄位), pairs: [{po, vendor, order, docType, docNo, qty, defQty}], qty, warn, onSent, onClose }
@@ -3453,6 +3454,8 @@
         payload.docType = dtEl.value.trim();
         payload.docNo = dnEl.value.trim();
         if (!payload.docType || !payload.docNo) { msg.textContent = "請填入進貨單別與進貨單號"; return; }
+        if (qty > opts.net) { msg.textContent = "超過可退數量(最多 " + fmtNum(opts.net) + ")"; return; }
+        payload.net = opts.net; payload.netPos = opts.netPos;   // 伺服器再扣掉待處理的退料
       }
       msg.textContent = "送出中…";
       okBtn.disabled = true;

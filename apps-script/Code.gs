@@ -351,6 +351,19 @@ function saveReceipt_(body, user, kind) {
     if (prev.sig === sig) return { ok: true, id: prev.id };
     return { ok: false, error: '上一次其實已經送出,請關閉視窗並到清單確認,避免重複' };
   }
+  // 可退數量(網頁依進退貨履歷算出)還要扣掉尚未進履歷的退料:排隊中 + 「退料」工作表快照
+  if (isRet && body.net != null) {
+    var netPos = Array.isArray(body.netPos) ? body.netPos.map(function (p) { return clip_(p, 32); }) : [];
+    var snap = readJson_(K.snapKey);
+    var waiting = listReceipts_(kind).map(function (r) { return { p: r.po, c: r.code, q: r.qty }; })
+      .concat((snap && snap.rows) || []).reduce(function (sum, r) {
+        var hit = clip_(r.c, 32) === clip_(code, 32) && (!netPos.length || netPos.indexOf(clip_(r.p, 32)) >= 0);
+        return hit ? sum + (Number(r.q) || 0) : sum;
+      }, 0);
+    if (qty + waiting > Number(body.net) + 0.0005) {
+      return { ok: false, error: '超過可退數量:可退 ' + Number(body.net) + ',待處理的退料已有 ' + waiting };
+    }
+  }
   if (listReceipts_(kind).length >= MAX_RECEIPTS) return { ok: false, error: '待處理的' + K.what + '過多,請稍後再試' };
   var ts = Date.now();
   var id = ts + '_' + Math.random().toString(36).slice(2, 8);
