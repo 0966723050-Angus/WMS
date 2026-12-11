@@ -270,7 +270,8 @@ function adminAction_(body, user) {
     var wasOn = old.enabled !== false;
     var hadCost = wasOn && (isPrimaryAdmin_(email0) || normPerms_(old.perms).cost);
     var nowCost = enabled && (isPrimaryAdmin_(newEmail) || normPerms_(JSON.parse(p.getProperty(USER_PREFIX + newEmail)).perms).cost);
-    if (wasOn && !enabled) rotateKeys_(true, true);
+    // 停用,或帳號換人(Email 改掉):舊使用者手上的金鑰要失效
+    if (wasOn && (!enabled || newEmail !== email0)) rotateKeys_(true, true);
     else if (hadCost && !nowCost) rotateKeys_(false, true);
     return { ok: true, users: listUsers_() };
   }
