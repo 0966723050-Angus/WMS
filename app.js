@@ -5178,12 +5178,15 @@
           .catch(function (err) {
             // 兩把都解不開:金鑰可能剛換過,先向伺服器取最新金鑰再試一次;仍不行才要求重新登入
             if (!err || err.name !== "OperationError") throw err;
+            // 連不到伺服器就沒辦法判斷是不是換了金鑰(可能只是下載到壞檔),不登出
+            var unsure = new Error("資料讀不出來,請確認網路後重新整理");
             return api("me").then(function (res) {
-              if (!res || !res.ok || !res.key) throw err;
+              if (!res || !res.ok) throw unsure;
+              if (!res.key) throw err;
               takeKeys(res);
               setSession(session);
               return decryptAny(r.buf, [session.key, session.keyPrev]);
-            }, function () { throw err; });
+            }, function () { throw unsure; });
           })
           .then(function (data) { return { data: data, tag: r.tag }; });
       })

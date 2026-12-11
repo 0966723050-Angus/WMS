@@ -1,4 +1,4 @@
-﻿var CACHE_NAME = "wms-cache-v148";
+﻿var CACHE_NAME = "wms-cache-v149";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -49,13 +49,20 @@ self.addEventListener("fetch", function (event) {
     // 避開 GitHub Pages 的 10 分鐘瀏覽器快取,發布後使用者馬上拿到新版
     fetch(event.request.url, { cache: "no-cache", credentials: "same-origin" })
       .then(function (response) {
+        // 錯誤頁、轉址(例如 Wi-Fi 登入頁)、非網頁檔卻回 HTML:不能蓋掉好的快取,有快取就用快取
+        var isPage = /(\/|\.html)$/.test(url.pathname);
+        var good = response.ok && !response.redirected &&
+          (isPage || (response.headers.get("content-type") || "").indexOf("text/html") === -1);
+        if (!good) return caches.match(cacheKey).then(function (cached) { return cached || response; });
         var copy = response.clone();
         caches.open(CACHE_NAME).then(function (cache) { cache.put(cacheKey, copy); });
         return response;
       })
       .catch(function () {
         return caches.match(cacheKey).then(function (cached) {
-          return cached || caches.match("./index.html");
+          if (cached) return cached;
+          // index.html 只拿來回應開網頁;其他檔案沒快取就照實回失敗
+          return event.request.mode === "navigate" ? caches.match("./index.html") : Response.error();
         });
       })
   );
