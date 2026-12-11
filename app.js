@@ -2719,7 +2719,9 @@
     try { return JSON.parse(lsGet(PENDING_KEY) || "{}"); } catch (e) { return {}; }
   }
 
-  // 已寫入 Excel 並發布(data.json 內容與修改相同)或超過 24 小時的暫存修改就移除
+  function storageSig(v) { return JSON.stringify([v.category, v.location, v.bin]); }
+
+  // 已寫入 Excel 並發布(data.json 內容與修改相同)、網站出現別人的新值、或超過 24 小時的暫存修改就移除
   function pruneLocalPending() {
     var pending = loadLocalPending();
     var byRow = {};
@@ -2728,7 +2730,8 @@
     Object.keys(pending).forEach(function (row) {
       var p = pending[row], it = byRow[row];
       var synced = it && it.code === p.code && it.category === p.category && it.location === p.location && it.bin === p.bin;
-      if (synced || Date.now() - p.ts > PENDING_TTL_MS) { delete pending[row]; changed = true; }
+      var replaced = it && p.old && p.old.indexOf(storageSig(it)) === -1;   // 不是送出前的值,也不是自己改的值
+      if (synced || replaced || Date.now() - p.ts > PENDING_TTL_MS) { delete pending[row]; changed = true; }
     });
     if (changed) lsSet(PENDING_KEY, JSON.stringify(pending));
   }
@@ -3192,7 +3195,9 @@
         .then(function (res) {
           if (!res.ok) throw new Error(res.error || "儲存失敗");
           var pending = loadLocalPending();
-          pending[item.row] = { row: item.row, code: item.code, category: vals.category, location: vals.location, bin: vals.bin, ts: Date.now() };
+          var prev = pending[item.row], old = prev && prev.code === item.code ? (prev.old || []).concat(storageSig(prev)) : [];
+          old.push(storageSig(rawItem), storageSig(item));   // 網站在寫入完成前可能出現的值
+          pending[item.row] = { row: item.row, code: item.code, category: vals.category, location: vals.location, bin: vals.bin, old: old, ts: Date.now() };
           lsSet(PENDING_KEY, JSON.stringify(pending));
           close();
           renderStorageResults();
