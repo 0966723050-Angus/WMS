@@ -2028,10 +2028,23 @@
     });
   }
   // 送簽前檢查:docs = ["程式|單別|單號", ...];回傳 { 單據: 原因 }(只有被擋下的才有,原因是要給送簽者看的文字)
+  // 伺服器一次最多查 20 張,分批查;結果裡沒出現的單據一律擋下(沒查到不等於可以送)
   function checkSignable(docs) {
-    return erpqRunOnce("sgc", { docs: docs }).then(function (result) {
-      var blocked = {};
-      (result.docs || []).forEach(function (d) { if (d.error) blocked[d.doc] = d.error; });
+    var blocked = {}, seen = {};
+    function batch(i) {
+      return erpqRunOnce("sgc", { docs: docs.slice(i, i + 20) }).then(function (result) {
+        (result.docs || []).forEach(function (d) {
+          seen[d.prog + "|" + d.doc] = true;
+          if (d.error) blocked[d.doc] = d.error;
+        });
+        return i + 20 < docs.length ? batch(i + 20) : blocked;
+      });
+    }
+    return batch(0).then(function () {
+      docs.forEach(function (s) {
+        var p = s.split("|"), doc = p[1] + "-" + p[2];
+        if (!seen[p[0].toUpperCase() + "|" + doc] && !blocked[doc]) blocked[doc] = "查不到確認碼,請檢查程式代碼、單別、單號";
+      });
       return blocked;
     });
   }
@@ -3416,6 +3429,8 @@
     qtyEl.value = opts.qty > 0 ? opts.qty : defaultReceiveQty(r);
 
     var msg = modal.querySelector("#recv-msg"), okBtn = modal.querySelector("#recv-ok");
+    // 同一個視窗的重送(自動重試或再按一次確認)帶同一個編號,伺服器不會重複建立
+    var reqId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     if (opts.warn) msg.textContent = opts.warn;
     function close() {
       document.removeEventListener("keydown", onKey);
@@ -3432,7 +3447,7 @@
       var pair = curPair();
       var payload = {
         order: pair.order || orderOfRow(r), vendor: vEl.value.trim(), po: pEl.value.trim(),
-        code: r.materialCode, name: r.materialName, qty: qty
+        code: r.materialCode, name: r.materialName, qty: qty, reqId: reqId
       };
       if (isRet) {
         payload.docType = dtEl.value.trim();

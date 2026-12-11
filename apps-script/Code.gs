@@ -342,6 +342,15 @@ function saveReceipt_(body, user, kind) {
   qty = Math.round(qty * 1000) / 1000;
   var docType = clip_(body.docType, 20), docNo = clip_(body.docNo, 40);
   if (isRet && (!docType || !docNo)) return { ok: false, error: '請填入進貨單別與進貨單號' };
+  // 防重複:同一視窗重送時直接回上次結果(保留 6 小時;呼叫端 doPost 已加鎖)
+  var reqKey = body.reqId ? 'REQ_' + K.prefix + clip_(body.reqId, 40) : '';
+  var sig = JSON.stringify([code, qty, docType, docNo, clip_(body.po, 100), clip_(body.vendor, 100)]);
+  var prev = reqKey && CacheService.getScriptCache().get(reqKey);
+  if (prev) {
+    prev = JSON.parse(prev);
+    if (prev.sig === sig) return { ok: true, id: prev.id };
+    return { ok: false, error: '上一次其實已經送出,請關閉視窗並到清單確認,避免重複' };
+  }
   if (listReceipts_(kind).length >= MAX_RECEIPTS) return { ok: false, error: '待處理的' + K.what + '過多,請稍後再試' };
   var ts = Date.now();
   var id = ts + '_' + Math.random().toString(36).slice(2, 8);
@@ -352,6 +361,7 @@ function saveReceipt_(body, user, kind) {
   };
   if (isRet) { rec.docType = docType; rec.docNo = docNo; }
   props_().setProperty(K.prefix + id, JSON.stringify(rec));
+  if (reqKey) CacheService.getScriptCache().put(reqKey, JSON.stringify({ id: id, sig: sig }), 21600);
   return { ok: true, id: id };
 }
 
