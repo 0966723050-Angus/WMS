@@ -5273,9 +5273,12 @@
       var old = state.data, oldJson = JSON.stringify(old);
       return loadData().then(function () {
         if (JSON.stringify(state.data) === oldJson) return;
-        var y = window.scrollY;
-        render();
-        window.scrollTo(0, y); // 自動更新不把畫面捲回頂端
+        // ERP 頁不重畫(會清掉查詢結果和勾選);新資料已載入,換頁後就看得到
+        if (parseHash().view !== "erp") {
+          var y = window.scrollY;
+          render();
+          window.scrollTo(0, y); // 自動更新不把畫面捲回頂端
+        }
         if (state.data.sourceUpdatedAt !== old.sourceUpdatedAt) {
           dataFastUntil = 0;
           showToast("已自動載入最新 WMS 資料(版本 " + state.data.sourceUpdatedAt + ")");
