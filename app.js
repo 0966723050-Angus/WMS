@@ -1457,13 +1457,14 @@
     }
 
     function rowHtml(f, i) {
+      var ro = f.canEdit === false, ti = ro ? ' title="只有新增者本人與主管理者可以修改"' : '', off = ro ? ' disabled' + ti : '';
       return '<div class="sign-row' + (f.f ? ' failed' : f.conf === "low" ? ' low' : '') + '" data-i="' + i + '">' +
         '<label class="sign-chk"><input type="checkbox" class="sign-pick" aria-label="勾選"' + (picked[f.id] ? ' checked' : '') + ' /></label>' +
-        '<select class="sign-name" aria-label="表單名稱">' + signNameOptions(f.name) + '</select>' +
+        '<select class="sign-name" aria-label="表單名稱"' + off + '>' + signNameOptions(f.name) + '</select>' +
         '<input class="sign-prog sign-prog-auto" value="' + esc(f.prog) + '" maxlength="10" readonly tabindex="-1" aria-label="程式代碼(依表單名稱自動帶入)" title="程式代碼依表單名稱自動帶入,不能手動輸入" />' +
-        '<input class="sign-dt" value="' + esc(f.docType) + '" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="單別" />' +
-        '<input class="sign-dn" value="' + esc(f.docNo) + '" inputmode="numeric" maxlength="16" autocomplete="off" aria-label="單號" />' +
-        '<input class="sign-vendor" value="' + esc(f.vendor) + '" maxlength="30" autocomplete="off" placeholder="廠商" aria-label="廠商" />' +
+        '<input' + off + ' class="sign-dt" value="' + esc(f.docType) + '" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="單別" />' +
+        '<input' + off + ' class="sign-dn" value="' + esc(f.docNo) + '" inputmode="numeric" maxlength="16" autocomplete="off" aria-label="單號" />' +
+        '<input' + off + ' class="sign-vendor" value="' + esc(f.vendor) + '" maxlength="30" autocomplete="off" placeholder="廠商" aria-label="廠商" />' +
         '<span class="sign-by" title="' + esc(f.by || "") + '"><i class="sign-by-l">上傳者:</i>' + esc(f.byName || String(f.by || "").split("@")[0] || "—") + '</span>' +
         '<span class="sign-img">' + (f.imgUrl && /^https:\/\//.test(f.imgUrl) ? '<a href="' + esc(f.imgUrl) + '" target="_blank" rel="noopener noreferrer" title="開啟這張表單的來源截圖"><i class="sign-img-l">圖片:</i>查看</a>' : '') + '</span>' +
         (canDelSign(f) ? '<button type="button" class="rcv-del sign-del" aria-label="刪除這一張">刪除</button>' : '<span></span>') +

@@ -652,6 +652,11 @@ function findSignForm_(all, prog, dt, dn, exceptId) {
   return null;
 }
 
+// 修改權限:只有新增者本人與主管理者
+function canEditSign_(rec, email) {
+  return isPrimaryAdmin_(email) || normEmail_(rec.by) === normEmail_(email);
+}
+
 // 辨識程式送上來的表單:同一張(程式代碼+單別+單號)再送只更新,不重複
 function pushSignForms_(body, by) {
   var forms = Array.isArray(body.forms) ? body.forms : [];
@@ -663,6 +668,7 @@ function pushSignForms_(body, by) {
     var c = cleanSignFields_({ docType: f.docType, docNo: f.docNo, prog: f.prog || 'UNKNOWN', name: f.progName || f.name, vendor: f.vendor });
     if (c.error) { skipped++; return; }
     var old = findSignForm_(all, c.prog, c.docType, c.docNo, '');
+    if (old && !canEditSign_(old, by)) { skipped++; return; }   // 別人的項目不能用重傳截圖覆蓋
     var rec = old || { id: newId_(), ts: now, n: 0, by: clip_(by, 60) };
     rec.name = c.name || rec.name || '';
     rec.prog = c.prog; rec.docType = c.docType; rec.docNo = c.docNo;
@@ -771,6 +777,7 @@ function saveSignForm_(body, user) {
   if (id) {
     rec = all.filter(function (r) { return r.id === id; })[0];
     if (!rec) return { ok: false, error: '這張已經不存在,請重新整理' };
+    if (!canEditSign_(rec, user.email)) return { ok: false, error: '只能修改自己新增的表單' };
   } else {
     if (all.length >= MAX_SIGN_FORMS) return { ok: false, error: '待簽核表單已達上限(' + MAX_SIGN_FORMS + ' 張),請先刪除不用的' };
     rec = { id: newId_(), ts: Date.now(), n: 1, by: user.email, src: '手動', conf: 'high' };
@@ -1487,7 +1494,7 @@ function doPost(e) {
         if (action === 'signprogs_reset') { props_().deleteProperty(SIGN_PROGS_KEY); return json_({ ok: true, progs: null }); }
         return json_(saveSignProgs_(body));
       }
-      if (action === 'signforms_list') return json_({ ok: true, forms: listSignForms_().map(function (f) { f.byName = displayName_(f.by); return f; }), watch: watchLast_(), now: Date.now() });
+      if (action === 'signforms_list') return json_({ ok: true, forms: listSignForms_().map(function (f) { f.byName = displayName_(f.by); f.canEdit = canEditSign_(f, me.email); return f; }), watch: watchLast_(), now: Date.now() });
       if (action === 'signforms_save') return json_(saveSignForm_(body, me));
       if (action === 'signforms_add') return json_(addSignForms_(body, me));
       if (action === 'signforms_delete') return json_(deleteSignForm_(body, me));
