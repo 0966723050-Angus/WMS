@@ -1400,6 +1400,25 @@ function logiAdd_(body, me) {
   return { ok: true, id: rec.id };
 }
 
+// 編輯:只能改運送中的項目,欄位規則同新增;記錄最後修改人與時間
+function logiEdit_(body, me) {
+  var date = clip_(body.date, 10), proj = clip_(body.proj, 40), carrier = clip_(body.carrier, 40), no = clip_(body.trackNo, 60), to = clip_(body.recipient, 40);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: '請選擇日期' };
+  if (!carrier) return { ok: false, error: '請填物流公司' };
+  var items = (Array.isArray(body.items) ? body.items : []).slice(0, 100).map(function (it) {
+    return { name: clip_(it && it.name, 80), code: clip_(it && it.code, 40), qty: clip_(it && it.qty, 12) };
+  }).filter(function (it) { return it.name || it.code || it.qty; });
+  if (!items.length) return { ok: false, error: '請至少填一項運送物品' };
+  var list = logiRead_(), id = String(body.id || ''), found = null;
+  list.forEach(function (r) { if (r.id === id) found = r; });
+  if (!found) return { ok: false, error: '找不到這筆物流事項' };
+  if (found.status !== '運送中') return { ok: false, error: '只能編輯運送中的項目' };
+  found.date = date; found.proj = proj; found.carrier = carrier; found.trackNo = no; found.recipient = to; found.items = items;
+  found.editedTs = Date.now(); found.editedBy = me.email;
+  logiWrite_(list);
+  return { ok: true };
+}
+
 // 刪除 = 軟刪除:狀態改「已刪除」,從追蹤一覽表消失但紀錄保留,查詢仍找得到(需權限 logi_del)
 function logiDelete_(body, me) {
   if (!me.perms.logi_del) return { ok: false, error: '您沒有「物流:刪除項目」的權限' };
@@ -1571,6 +1590,7 @@ function doPost(e) {
     if (action === 'logi_add') return json_(logiAdd_(body, me));
     if (action === 'logi_delete') return json_(logiDelete_(body, me));
     if (action === 'logi_close') return json_(logiClose_(body, me));
+    if (action === 'logi_edit') return json_(logiEdit_(body, me));
     if (action === 'erpq_request') return json_(erpqRequest_(body, me));
     if (action === 'erpq_get') return json_(erpqGet_(body, me));
     if (action === 'return_list') {

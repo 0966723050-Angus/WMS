@@ -4710,7 +4710,8 @@
         return '<div class="logi-c" data-label="' + COLS[i] + '">' + (v === null ? itemsHtml(r) : esc(v)) + '</div>';
       }).join("");
       var last = withClose
-        ? '<button type="button" class="btn btn-sm logi-close" data-id="' + esc(r.id) + '">結案</button>' +
+        ? '<button type="button" class="btn btn-sm btn-secondary logi-edit" data-id="' + esc(r.id) + '">編輯</button>' +
+          '<button type="button" class="btn btn-sm logi-close" data-id="' + esc(r.id) + '">結案</button>' +
           (can("logi_del") ? '<button type="button" class="btn btn-sm btn-secondary logi-del" data-id="' + esc(r.id) + '">刪除</button>' : '')
         : (r.closedTs ? '<span class="logi-done">' + esc(new Date(r.closedTs).toLocaleDateString("zh-TW")) + (r.status === "已刪除" ? ' 刪除' : ' 結案') + '</span>' : '');
       return '<div class="logi-row' + (r.status === "已送達" ? ' is-done' : '') + '">' + cells + '<div class="logi-c logi-act">' + last + '</div></div>';
@@ -4743,7 +4744,8 @@
         '<div class="logi-sub">運送物品</div>' +
         '<div id="lg-items">' + itemRow() + '</div>' +
         '<div class="logi-btns"><button type="button" class="btn btn-sm btn-secondary" id="lg-more">+ 運送物品</button>' +
-          '<button type="button" class="btn btn-sm" id="lg-ok">確認</button></div>' +
+          '<button type="button" class="btn btn-sm" id="lg-ok">確認</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" id="lg-cancel" hidden>取消編輯</button></div>' +
       '</section>' +
       '<section class="sign-card"><h2 class="sign-h">物流事項追蹤一覽表 <span class="sign-count" id="logi-count"></span></h2>' +
         '<div class="logi-list" id="logi-open"><div class="empty-state">讀取中…</div></div></section>' +
@@ -4817,6 +4819,17 @@
       }).catch(function (err) { if (alive()) $("logi-open").innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>'; });
     }
 
+    // 編輯:把該筆載入上方表單,按「儲存修改」送出;editId 為空 = 新增模式
+    var editId = "";
+    function resetForm() {
+      editId = "";
+      ["lg-proj", "lg-carrier", "lg-no", "lg-to"].forEach(function (id) { $(id).value = ""; });
+      $("lg-date").value = todayYmd();
+      $("lg-items").innerHTML = itemRow();
+      $("lg-ok").textContent = "確認";
+      $("lg-cancel").hidden = true;
+    }
+    $("lg-cancel").addEventListener("click", resetForm);
     $("lg-more").addEventListener("click", function () { $("lg-items").insertAdjacentHTML("beforeend", itemRow()); });
     $("lg-items").addEventListener("click", function (e) {
       var b = e.target.closest(".li-del");
@@ -4834,15 +4847,32 @@
       if (!items.length) { window.alert("請至少填一項運送物品"); return; }
       var btn = $("lg-ok");
       btn.disabled = true;
-      api("logi_add", v).then(function (res) {
-        if (!res.ok) throw new Error(res.error || "新增失敗");
-        showToast("已新增到追蹤一覽表");
-        ["lg-proj", "lg-carrier", "lg-no", "lg-to"].forEach(function (id) { $(id).value = ""; });
-        $("lg-items").innerHTML = itemRow();
+      if (editId) v.id = editId;
+      api(editId ? "logi_edit" : "logi_add", v).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "儲存失敗");
+        showToast(editId ? "已儲存修改" : "已新增到追蹤一覽表");
+        resetForm();
         return load();
       }).catch(function (err) { window.alert(err.message); }).then(function () { btn.disabled = false; });
     });
     $("logi-open").addEventListener("click", function (e) {
+      var ed = e.target.closest(".logi-edit");
+      if (ed) {
+        var r = all.filter(function (x) { return x.id === ed.getAttribute("data-id"); })[0];
+        if (!r) return;
+        editId = r.id;
+        $("lg-date").value = r.date; $("lg-proj").value = r.proj || ""; $("lg-carrier").value = r.carrier || "";
+        $("lg-no").value = r.trackNo || ""; $("lg-to").value = r.recipient || "";
+        $("lg-items").innerHTML = "";
+        (r.items && r.items.length ? r.items : [{}]).forEach(function (it) {
+          $("lg-items").insertAdjacentHTML("beforeend", itemRow());
+          var row = $("lg-items").lastElementChild;
+          row.querySelector(".li-name").value = it.name || ""; row.querySelector(".li-code").value = it.code || ""; row.querySelector(".li-qty").value = it.qty || "";
+        });
+        $("lg-ok").textContent = "儲存修改"; $("lg-cancel").hidden = false;
+        $("lg-date").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
       var d = e.target.closest(".logi-del");
       if (d) {
         if (!window.confirm("確定刪除這筆物流事項?(會從追蹤一覽表移除,紀錄仍保留在查詢中,狀態為「已刪除」)")) return;
