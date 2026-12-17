@@ -248,7 +248,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 }
 
 @media (max-width: 440px) {
-  .icon-btn-group { gap: 3px; padding: 6px 6px; }
+  .icon-btn-group { gap: 3px; padding: 6px 6px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } /* 換行時上下列的按鍵對齊同一欄 */
   .icon-btn { padding: 0 8px; font-size: 12.5px; gap: 4px; height: 32px; }
   .icon-btn svg { width: 15px; height: 15px; }
   .icon-btn.icon-only-sm { padding: 0 9px; }
