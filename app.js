@@ -4733,8 +4733,10 @@
         '<div class="logi-form">' +
           '<label>日期<input type="date" class="logi-in" id="lg-date" /></label>' +
           '<label>專案代號<input type="text" class="logi-in" id="lg-proj" maxlength="40" /></label>' +
-          '<label>物流公司<span class="logi-carrier"><input type="text" class="logi-in" id="lg-carrier" maxlength="40" list="lg-carriers" autocomplete="off" />' +
-            '<datalist id="lg-carriers"></datalist><button type="button" class="btn btn-sm btn-secondary" id="lg-carrier-edit" title="編輯下拉選單">編輯</button></span></label>' +
+          '<label>物流公司<span class="logi-carrier"><input type="text" class="logi-in" id="lg-carrier" maxlength="40" autocomplete="off" />' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="lg-carrier-dd" title="選擇物流公司" aria-label="展開物流公司選單">▼</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="lg-carrier-edit" title="編輯下拉選單">編輯</button>' +
+            '<div class="logi-menu" id="lg-menu" hidden></div></span></label>' +
           '<label>物流單號<input type="text" class="logi-in" id="lg-no" maxlength="60" /></label>' +
           '<label>收件人<input type="text" class="logi-in" id="lg-to" maxlength="40" /></label>' +
         '</div>' +
@@ -4762,8 +4764,21 @@
       try { var v = JSON.parse(localStorage.getItem(CARRIER_KEY)); if (Array.isArray(v) && v.length) return v; } catch (e) { /* 用預設 */ }
       return CARRIER_DEF.slice();
     }
-    function paintCarriers() { $("lg-carriers").innerHTML = carriers().map(function (c) { return '<option value="' + esc(c) + '"></option>'; }).join(""); }
+    function paintCarriers() {
+      $("lg-menu").innerHTML = carriers().map(function (c) { return '<button type="button" class="logi-opt" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }).join("");
+    }
     paintCarriers();
+    $("lg-carrier-dd").addEventListener("click", function (e) { e.preventDefault(); $("lg-menu").hidden = !$("lg-menu").hidden; });
+    $("lg-menu").addEventListener("click", function (e) {
+      var o = e.target.closest(".logi-opt");
+      if (!o) return;
+      $("lg-carrier").value = o.getAttribute("data-v");
+      $("lg-menu").hidden = true;
+    });
+    document.addEventListener("click", function hide(e) {
+      if (!alive()) { document.removeEventListener("click", hide); return; }
+      if (!e.target.closest(".logi-carrier")) $("lg-menu").hidden = true;
+    });
     $("lg-carrier-edit").addEventListener("click", function () {
       var v = window.prompt("編輯物流公司選項(用逗號分隔)。清空按確定可恢復預設。", carriers().join(","));
       if (v === null) return;

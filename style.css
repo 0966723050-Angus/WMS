@@ -1865,7 +1865,7 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
 /* 物流頁:電腦版一列九欄、手機版每筆一張卡片(不可左右捲動) */
 .logi-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 10px; }
 .logi-form label { justify-content: center; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); min-width: 0; }
-.logi-in { width: 100%; min-width: 0; height: 36px; padding: 0 8px; font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box; }
+.logi-in { -webkit-appearance: none; appearance: none; line-height: normal; text-align: left; width: 100%; min-width: 0; height: 36px; padding: 0 8px; font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box; }
 .logi-sub { margin: 12px 0 4px; font-size: 13px; font-weight: 700; color: var(--text-muted); }
 .logi-item { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.8fr) 40px; gap: 6px; margin-bottom: 6px; }
 .logi-btns { display: flex; gap: 10px; margin-top: 8px; }
@@ -1893,3 +1893,16 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
 .logi-carrier .btn { flex: 0 0 auto; }
 .logi-item { align-items: center; }
 .logi-btns { align-items: center; }
+
+/* iOS:日期欄文字垂直置中、靠左;物流公司自訂下拉選單 */
+.logi-in[type="date"] { display: flex; align-items: center; }
+.logi-in::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.2em; }
+.logi-in::-webkit-datetime-edit { padding: 0; }
+.logi-carrier { position: relative; }
+.logi-carrier .logi-in { flex: 1 1 auto; }
+.logi-menu { position: absolute; left: 0; top: 100%; z-index: 20; min-width: 160px; margin-top: 4px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
+.logi-menu[hidden] { display: none; }
+.logi-opt { display: block; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.logi-opt:last-child { border-bottom: 0; }
+.logi-opt:hover, .logi-opt:active { background: var(--brand-soft); }
+select.logi-in { -webkit-appearance: menulist; appearance: auto; }
