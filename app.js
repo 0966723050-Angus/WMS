@@ -155,9 +155,10 @@
     { key: "label", label: "標籤" },
     { key: "scan", label: "掃描收料(手機)" },
     { key: "sign_progs", label: "待簽核:編輯表單清單" },
-    { key: "sign_del", label: "待簽核:刪除項目" }
+    { key: "sign_del", label: "待簽核:刪除項目" },
+    { key: "logi_del", label: "物流:刪除項目" }
   ];
-  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false };
+  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false };
 
   function can(perm) { return !!(session && session.perms && session.perms[perm]); }
 
@@ -4709,8 +4710,9 @@
         return '<div class="logi-c" data-label="' + COLS[i] + '">' + (v === null ? itemsHtml(r) : esc(v)) + '</div>';
       }).join("");
       var last = withClose
-        ? '<button type="button" class="btn btn-sm logi-close" data-id="' + esc(r.id) + '">結案</button>'
-        : (r.closedTs ? '<span class="logi-done">' + esc(new Date(r.closedTs).toLocaleDateString("zh-TW")) + ' 結案</span>' : '');
+        ? '<button type="button" class="btn btn-sm logi-close" data-id="' + esc(r.id) + '">結案</button>' +
+          (can("logi_del") ? '<button type="button" class="btn btn-sm btn-secondary logi-del" data-id="' + esc(r.id) + '">刪除</button>' : '')
+        : (r.closedTs ? '<span class="logi-done">' + esc(new Date(r.closedTs).toLocaleDateString("zh-TW")) + (r.status === "已刪除" ? ' 刪除' : ' 結案') + '</span>' : '');
       return '<div class="logi-row' + (r.status === "已送達" ? ' is-done' : '') + '">' + cells + '<div class="logi-c logi-act">' + last + '</div></div>';
     }
     function headHtml() {
@@ -4746,7 +4748,7 @@
       '<section class="sign-card"><h2 class="sign-h">查詢所有運送紀錄</h2>' +
         '<div class="logi-form">' +
           '<label>關鍵字<input type="text" class="logi-in" id="lq-q" placeholder="專案、單號、收件人、品名、料號…" /></label>' +
-          '<label>狀態<select class="logi-in" id="lq-st"><option value="">全部</option><option>運送中</option><option>已送達</option></select></label>' +
+          '<label>狀態<select class="logi-in" id="lq-st"><option value="">全部</option><option>運送中</option><option>已送達</option><option>已刪除</option></select></label>' +
           '<label>日期(起)<input type="date" class="logi-in" id="lq-from" /></label>' +
           '<label>日期(迄)<input type="date" class="logi-in" id="lq-to" /></label>' +
         '</div>' +
@@ -4771,7 +4773,7 @@
     });
 
     function paint() {
-      var open = all.filter(function (r) { return r.status !== "已送達"; });
+      var open = all.filter(function (r) { return r.status === "運送中"; });
       $("logi-count").textContent = open.length ? "(" + open.length + ")" : "";
       $("logi-open").innerHTML = open.length ? headHtml() + open.map(function (r) { return rowHtml(r, true); }).join("") : '<div class="empty-state">目前沒有運送中的物流事項</div>';
       search();
@@ -4824,6 +4826,17 @@
       }).catch(function (err) { window.alert(err.message); }).then(function () { btn.disabled = false; });
     });
     $("logi-open").addEventListener("click", function (e) {
+      var d = e.target.closest(".logi-del");
+      if (d) {
+        if (!window.confirm("確定刪除這筆物流事項?(會從追蹤一覽表移除,紀錄仍保留在查詢中,狀態為「已刪除」)")) return;
+        d.disabled = true;
+        api("logi_delete", { id: d.getAttribute("data-id") }).then(function (res) {
+          if (!res.ok) throw new Error(res.error || "刪除失敗");
+          showToast("已刪除");
+          return load();
+        }).catch(function (err) { window.alert(err.message); d.disabled = false; });
+        return;
+      }
       var b = e.target.closest(".logi-close");
       if (!b) return;
       if (!window.confirm("確定結案?狀態會改為「已送達」並從追蹤一覽表移除(紀錄仍可在下方查詢)。")) return;

@@ -109,9 +109,9 @@ function makeSession_(email) {
 // cost 庫存單位成本(有此權限才在 auth / me 回傳 COST_KEY,網頁才能解開 cost.enc)
 // 帳號記錄裡沒有 perms 的舊帳號 = 只有「儲位編輯」(維持原本能做的事)。主管理者(ADMIN_EMAIL)永遠全部權限。
 
-var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del'];
+var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del', 'logi_del'];
 // 沒設定過的項目用預設值:儲位編輯、收料、標籤、掃描原本所有人都能用,所以舊帳號維持有這幾項
-var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false };
+var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false };
 
 // 單位成本金鑰:只給有 cost 權限的人
 function costKeyFor_(perms) {
@@ -1400,6 +1400,18 @@ function logiAdd_(body, me) {
   return { ok: true, id: rec.id };
 }
 
+// 刪除 = 軟刪除:狀態改「已刪除」,從追蹤一覽表消失但紀錄保留,查詢仍找得到(需權限 logi_del)
+function logiDelete_(body, me) {
+  if (!me.perms.logi_del) return { ok: false, error: '您沒有「物流:刪除項目」的權限' };
+  var list = logiRead_(), id = String(body.id || ''), found = null;
+  list.forEach(function (r) { if (r.id === id) found = r; });
+  if (!found) return { ok: false, error: '找不到這筆物流事項' };
+  if (found.status !== '運送中') return { ok: false, error: '只能刪除運送中的項目' };
+  found.status = '已刪除'; found.closedTs = Date.now(); found.closedBy = me.email;
+  logiWrite_(list);
+  return { ok: true };
+}
+
 function logiClose_(body, me) {
   var list = logiRead_(), id = String(body.id || ''), found = null;
   list.forEach(function (r) { if (r.id === id) found = r; });
@@ -1557,6 +1569,7 @@ function doPost(e) {
     }
     if (action === 'logi_list') return json_(logiList_());   // 物流事項:所有登入同仁都能用
     if (action === 'logi_add') return json_(logiAdd_(body, me));
+    if (action === 'logi_delete') return json_(logiDelete_(body, me));
     if (action === 'logi_close') return json_(logiClose_(body, me));
     if (action === 'erpq_request') return json_(erpqRequest_(body, me));
     if (action === 'erpq_get') return json_(erpqGet_(body, me));
