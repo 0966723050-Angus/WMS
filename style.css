@@ -1880,8 +1880,12 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
   .logi-row.logi-head { display: none; }
   .logi-row { display: block; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
   .logi-c[data-label] { display: flex; gap: 8px; padding: 2px 0; }
-  .logi-c[data-label]::before { content: attr(data-label); flex: 0 0 64px; color: var(--text-muted); font-weight: 600; }
+  .logi-c[data-label]::before { content: attr(data-label); flex: 0 0 64px; min-width: 64px; color: var(--text-muted); font-weight: 600; }
   .logi-act { margin-top: 6px; }
-  .logi-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 60px 36px; }
+  .logi-form { grid-template-columns: minmax(0, 1fr); }
+  .logi-in[type="date"] { -webkit-appearance: none; appearance: none; display: block; max-width: 100%; min-height: 36px; }
+  .logi-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; }
+  .logi-item .li-name { grid-column: 1 / -1; }
+  .logi-c[data-label] > * , .logi-c[data-label] { min-width: 0; overflow-wrap: anywhere; }
   .logi-in { font-size: 16px; }
 }
