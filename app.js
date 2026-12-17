@@ -4731,7 +4731,8 @@
         '<div class="logi-form">' +
           '<label>日期<input type="date" class="logi-in" id="lg-date" /></label>' +
           '<label>專案代號<input type="text" class="logi-in" id="lg-proj" maxlength="40" /></label>' +
-          '<label>物流公司<input type="text" class="logi-in" id="lg-carrier" maxlength="40" /></label>' +
+          '<label>物流公司<span class="logi-carrier"><input type="text" class="logi-in" id="lg-carrier" maxlength="40" list="lg-carriers" autocomplete="off" />' +
+            '<datalist id="lg-carriers"></datalist><button type="button" class="btn btn-sm btn-secondary" id="lg-carrier-edit" title="編輯下拉選單">編輯</button></span></label>' +
           '<label>物流單號<input type="text" class="logi-in" id="lg-no" maxlength="60" /></label>' +
           '<label>收件人<input type="text" class="logi-in" id="lg-to" maxlength="40" /></label>' +
         '</div>' +
@@ -4753,6 +4754,21 @@
 
     var $ = function (id) { return document.getElementById(id); };
     $("lg-date").value = todayYmd();
+    // 物流公司下拉選單:可直接輸入;「編輯」可增減選項(存在這台裝置的瀏覽器)
+    var CARRIER_KEY = "wms_logi_carriers", CARRIER_DEF = ["順豐", "大榮", "再興"];
+    function carriers() {
+      try { var v = JSON.parse(localStorage.getItem(CARRIER_KEY)); if (Array.isArray(v) && v.length) return v; } catch (e) { /* 用預設 */ }
+      return CARRIER_DEF.slice();
+    }
+    function paintCarriers() { $("lg-carriers").innerHTML = carriers().map(function (c) { return '<option value="' + esc(c) + '"></option>'; }).join(""); }
+    paintCarriers();
+    $("lg-carrier-edit").addEventListener("click", function () {
+      var v = window.prompt("編輯物流公司選項(用逗號分隔)。清空按確定可恢復預設。", carriers().join(","));
+      if (v === null) return;
+      var list = v.split(/[,,、]/).map(function (x) { return x.trim(); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+      try { if (list.length) localStorage.setItem(CARRIER_KEY, JSON.stringify(list)); else localStorage.removeItem(CARRIER_KEY); } catch (e) { /* 無法儲存就只有這次有效 */ }
+      paintCarriers();
+    });
 
     function paint() {
       var open = all.filter(function (r) { return r.status !== "已送達"; });
