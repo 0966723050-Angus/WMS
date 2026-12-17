@@ -553,6 +553,7 @@
     if (parts[0] === "admin") return { view: "admin" };
     if (parts[0] === "erp") return { view: "erp", sub: parts[1] || "" };
     if (parts[0] === "label") return { view: "label", sub: parts[1] || "" };
+    if (parts[0] === "logi") return { view: "logi" };
     return { view: "home" };
   }
 
@@ -571,9 +572,9 @@
     // 含物料表格的頁面(專案/製令)在寬螢幕上用較寬的版面,避免出現左右捲軸
     app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "erp" && !!route.sub));
     // 功能列:目前所在頁面的按鍵反白
-    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn" };
+    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn" };
     var activeNav = navOf[route.view] || "home-btn";
-    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn"].forEach(function (id) {
+    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn"].forEach(function (id) {
       var b = document.getElementById(id);
       if (b) b.classList.toggle("active", id === activeNav);
     });
@@ -589,6 +590,8 @@
       renderErp(app, route.sub);
     } else if (route.view === "label") {
       renderLabel(app, route.sub);
+    } else if (route.view === "logi") {
+      renderLogi(app);
     } else {
       renderHome(app);
     }
@@ -4687,6 +4690,136 @@
         if (alive()) renderBody();
       });
     });
+  }
+
+  // ---------- 物流事項 ----------
+  // 資料存在後端(雲端硬碟 JSON):追蹤一覽表 = 狀態「運送中」;結案只把狀態改成「已送達」,紀錄不刪除,可在「查詢所有運送紀錄」找到
+  function renderLogi(app) {
+    var all = [], gen = (renderLogi.gen = (renderLogi.gen || 0) + 1);
+    function alive() { return renderLogi.gen === gen && !!document.getElementById("logi-open"); }
+    var COLS = ["日期", "專案代號", "物流公司", "物流單號", "收件人", "運送物品", "狀態"];
+    function itemsHtml(r) {
+      return (r.items || []).map(function (it) {
+        return '<div>' + esc(it.name) + (it.code ? ' / ' + esc(it.code) : '') + (it.qty ? ' × ' + esc(it.qty) : '') + '</div>';
+      }).join("");
+    }
+    function rowHtml(r, withClose) {
+      var vals = [r.date, r.proj, r.carrier, r.trackNo, r.recipient, null, r.status];
+      var cells = vals.map(function (v, i) {
+        return '<div class="logi-c" data-label="' + COLS[i] + '">' + (v === null ? itemsHtml(r) : esc(v)) + '</div>';
+      }).join("");
+      var last = withClose
+        ? '<button type="button" class="btn btn-sm logi-close" data-id="' + esc(r.id) + '">結案</button>'
+        : (r.closedTs ? '<span class="logi-done">' + esc(new Date(r.closedTs).toLocaleDateString("zh-TW")) + ' 結案</span>' : '');
+      return '<div class="logi-row' + (r.status === "已送達" ? ' is-done' : '') + '">' + cells + '<div class="logi-c logi-act">' + last + '</div></div>';
+    }
+    function headHtml() {
+      return '<div class="logi-row logi-head">' + COLS.map(function (c) { return '<div class="logi-c">' + c + '</div>'; }).join("") + '<div class="logi-c logi-act"></div></div>';
+    }
+    function itemRow() {
+      return '<div class="logi-item">' +
+        '<input type="text" class="logi-in li-name" placeholder="品名" maxlength="80" />' +
+        '<input type="text" class="logi-in li-code" placeholder="料號" maxlength="40" />' +
+        '<input type="text" class="logi-in li-qty" placeholder="數量" maxlength="12" inputmode="decimal" />' +
+        '<button type="button" class="btn btn-sm btn-secondary li-del" title="移除此列" aria-label="移除此列">✕</button></div>';
+    }
+
+    app.innerHTML =
+      '<div class="breadcrumb"><a href="#/">首頁</a> / 物流</div>' +
+      '<h1 class="page-title">物流</h1>' +
+      '<section class="sign-card"><h2 class="sign-h">物流事項建立</h2>' +
+        '<div class="logi-form">' +
+          '<label>日期<input type="date" class="logi-in" id="lg-date" /></label>' +
+          '<label>專案代號<input type="text" class="logi-in" id="lg-proj" maxlength="40" /></label>' +
+          '<label>物流公司<input type="text" class="logi-in" id="lg-carrier" maxlength="40" /></label>' +
+          '<label>物流單號<input type="text" class="logi-in" id="lg-no" maxlength="60" /></label>' +
+          '<label>收件人<input type="text" class="logi-in" id="lg-to" maxlength="40" /></label>' +
+        '</div>' +
+        '<div class="logi-sub">運送物品</div>' +
+        '<div id="lg-items">' + itemRow() + '</div>' +
+        '<div class="logi-btns"><button type="button" class="btn btn-sm btn-secondary" id="lg-more">+ 運送物品</button>' +
+          '<button type="button" class="btn btn-sm" id="lg-ok">確認</button></div>' +
+      '</section>' +
+      '<section class="sign-card"><h2 class="sign-h">物流事項追蹤一覽表 <span class="sign-count" id="logi-count"></span></h2>' +
+        '<div class="logi-list" id="logi-open"><div class="empty-state">讀取中…</div></div></section>' +
+      '<section class="sign-card"><h2 class="sign-h">查詢所有運送紀錄</h2>' +
+        '<div class="logi-form">' +
+          '<label>關鍵字<input type="text" class="logi-in" id="lq-q" placeholder="專案、單號、收件人、品名、料號…" /></label>' +
+          '<label>狀態<select class="logi-in" id="lq-st"><option value="">全部</option><option>運送中</option><option>已送達</option></select></label>' +
+          '<label>日期(起)<input type="date" class="logi-in" id="lq-from" /></label>' +
+          '<label>日期(迄)<input type="date" class="logi-in" id="lq-to" /></label>' +
+        '</div>' +
+        '<div class="logi-list" id="logi-found"></div></section>';
+
+    var $ = function (id) { return document.getElementById(id); };
+    $("lg-date").value = todayYmd();
+
+    function paint() {
+      var open = all.filter(function (r) { return r.status !== "已送達"; });
+      $("logi-count").textContent = open.length ? "(" + open.length + ")" : "";
+      $("logi-open").innerHTML = open.length ? headHtml() + open.map(function (r) { return rowHtml(r, true); }).join("") : '<div class="empty-state">目前沒有運送中的物流事項</div>';
+      search();
+    }
+    function search() {
+      var q = $("lq-q").value.trim().toLowerCase(), st = $("lq-st").value, f = $("lq-from").value, t = $("lq-to").value;
+      var hit = all.filter(function (r) {
+        if (st && r.status !== st) return false;
+        if (f && r.date < f) return false;
+        if (t && r.date > t) return false;
+        if (!q) return true;
+        var hay = [r.date, r.proj, r.carrier, r.trackNo, r.recipient, r.byName].concat((r.items || []).map(function (i) { return i.name + " " + i.code; })).join(" ").toLowerCase();
+        return q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
+      });
+      $("logi-found").innerHTML = hit.length ? '<div class="logi-n">共 ' + hit.length + ' 筆</div>' + headHtml() + hit.slice(0, 300).map(function (r) { return rowHtml(r, false); }).join("") +
+        (hit.length > 300 ? '<div class="logi-n">只顯示最近 300 筆,請縮小條件</div>' : '') : '<div class="empty-state">沒有符合的紀錄</div>';
+    }
+    function load() {
+      return api("logi_list").then(function (res) {
+        if (!alive()) return;
+        if (!res.ok) throw new Error(res.error || "讀取失敗");
+        all = res.list || [];
+        paint();
+      }).catch(function (err) { if (alive()) $("logi-open").innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>'; });
+    }
+
+    $("lg-more").addEventListener("click", function () { $("lg-items").insertAdjacentHTML("beforeend", itemRow()); });
+    $("lg-items").addEventListener("click", function (e) {
+      var b = e.target.closest(".li-del");
+      if (!b) return;
+      var rows = $("lg-items").querySelectorAll(".logi-item");
+      if (rows.length > 1) b.parentNode.remove(); else rows[0].querySelectorAll("input").forEach(function (i) { i.value = ""; });
+    });
+    $("lg-ok").addEventListener("click", function () {
+      var items = [].map.call($("lg-items").querySelectorAll(".logi-item"), function (r) {
+        return { name: r.querySelector(".li-name").value.trim(), code: r.querySelector(".li-code").value.trim(), qty: r.querySelector(".li-qty").value.trim() };
+      }).filter(function (i) { return i.name || i.code || i.qty; });
+      var v = { date: $("lg-date").value, proj: $("lg-proj").value.trim(), carrier: $("lg-carrier").value.trim(), trackNo: $("lg-no").value.trim(), recipient: $("lg-to").value.trim(), items: items };
+      if (!v.date) { window.alert("請選擇日期"); return; }
+      if (!v.carrier) { window.alert("請填物流公司"); return; }
+      if (!items.length) { window.alert("請至少填一項運送物品"); return; }
+      var btn = $("lg-ok");
+      btn.disabled = true;
+      api("logi_add", v).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "新增失敗");
+        showToast("已新增到追蹤一覽表");
+        ["lg-proj", "lg-carrier", "lg-no", "lg-to"].forEach(function (id) { $(id).value = ""; });
+        $("lg-items").innerHTML = itemRow();
+        return load();
+      }).catch(function (err) { window.alert(err.message); }).then(function () { btn.disabled = false; });
+    });
+    $("logi-open").addEventListener("click", function (e) {
+      var b = e.target.closest(".logi-close");
+      if (!b) return;
+      if (!window.confirm("確定結案?狀態會改為「已送達」並從追蹤一覽表移除(紀錄仍可在下方查詢)。")) return;
+      b.disabled = true;
+      api("logi_close", { id: b.getAttribute("data-id") }).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "結案失敗");
+        showToast("已結案:已送達");
+        return load();
+      }).catch(function (err) { window.alert(err.message); b.disabled = false; });
+    });
+    ["lq-q", "lq-st", "lq-from", "lq-to"].forEach(function (id) { $(id).addEventListener("input", search); });
+    load();
   }
 
   function renderLabel(app, sub) {

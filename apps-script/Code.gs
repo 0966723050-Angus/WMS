@@ -1359,6 +1359,55 @@ function changeOption_(body) {
   return { ok: true, options: opts };
 }
 
+
+// ---------- 物流事項(存雲端硬碟 JSON;結案只改狀態,紀錄永遠保留供查詢) ----------
+
+var LOGI_FILE = '物流紀錄.json';
+var LOGI_FILE_KEY = 'LOGI_FILE_ID';
+var LOGI_MAX = 20000;   // 筆數上限,保護單一 JSON 檔不要無限長大
+
+function logiFile_() {
+  var id = props_().getProperty(LOGI_FILE_KEY);
+  if (id) { try { return DriveApp.getFileById(id); } catch (e) { /* 檔案被刪了就重建 */ } }
+  var p = DriveApp.getFoldersByName('ATK');
+  var f = (p.hasNext() ? p.next() : DriveApp.getRootFolder()).createFile(LOGI_FILE, '[]', 'application/json');
+  props_().setProperty(LOGI_FILE_KEY, f.getId());
+  return f;
+}
+function logiRead_() { return JSON.parse(logiFile_().getBlob().getDataAsString('UTF-8') || '[]'); }
+function logiWrite_(list) { logiFile_().setContent(JSON.stringify(list)); }
+
+function logiList_() {
+  var list = logiRead_();
+  list.forEach(function (r) { r.byName = displayName_(r.by); if (r.closedBy) r.closedByName = displayName_(r.closedBy); });
+  list.sort(function (a, b) { return b.ts - a.ts; });
+  return { ok: true, list: list };
+}
+
+function logiAdd_(body, me) {
+  var date = clip_(body.date, 10), proj = clip_(body.proj, 40), carrier = clip_(body.carrier, 40), no = clip_(body.trackNo, 60), to = clip_(body.recipient, 40);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: '請選擇日期' };
+  if (!carrier) return { ok: false, error: '請填物流公司' };
+  var items = (Array.isArray(body.items) ? body.items : []).slice(0, 100).map(function (it) {
+    return { name: clip_(it && it.name, 80), code: clip_(it && it.code, 40), qty: clip_(it && it.qty, 12) };
+  }).filter(function (it) { return it.name || it.code || it.qty; });
+  if (!items.length) return { ok: false, error: '請至少填一項運送物品' };
+  var list = logiRead_();
+  if (list.length >= LOGI_MAX) return { ok: false, error: '物流紀錄已達上限(' + LOGI_MAX + ' 筆),請洽管理者' };
+  var rec = { id: newId_(), ts: Date.now(), date: date, proj: proj, carrier: carrier, trackNo: no, recipient: to, items: items, status: '運送中', by: me.email };
+  list.push(rec);
+  logiWrite_(list);
+  return { ok: true, id: rec.id };
+}
+
+function logiClose_(body, me) {
+  var list = logiRead_(), id = String(body.id || ''), found = null;
+  list.forEach(function (r) { if (r.id === id) found = r; });
+  if (!found) return { ok: false, error: '找不到這筆物流事項' };
+  if (found.status !== '已送達') { found.status = '已送達'; found.closedTs = Date.now(); found.closedBy = me.email; logiWrite_(list); }
+  return { ok: true };
+}
+
 // ---------- 進入點 ----------
 
 function doPost(e) {
@@ -1506,6 +1555,9 @@ function doPost(e) {
         return { id: r.id, ts: r.ts, by: r.by, byName: displayName_(r.by), name: r.name, state: r.state, msg: r.msg, n: r.n };
       }) });
     }
+    if (action === 'logi_list') return json_(logiList_());   // 物流事項:所有登入同仁都能用
+    if (action === 'logi_add') return json_(logiAdd_(body, me));
+    if (action === 'logi_close') return json_(logiClose_(body, me));
     if (action === 'erpq_request') return json_(erpqRequest_(body, me));
     if (action === 'erpq_get') return json_(erpqGet_(body, me));
     if (action === 'return_list') {
