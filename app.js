@@ -4750,7 +4750,7 @@
       '<section class="sign-card"><h2 class="sign-h">查詢所有運送紀錄</h2>' +
         '<div class="logi-form">' +
           '<label>關鍵字<input type="text" class="logi-in" id="lq-q" placeholder="專案、單號、收件人、品名、料號…" /></label>' +
-          '<label>狀態<select class="logi-in" id="lq-st"><option value="">全部</option><option>運送中</option><option>已送達</option><option>已刪除</option></select></label>' +
+          '<label>狀態<select class="logi-in" id="lq-st"><option value=""></option><option value="*">全部</option><option>運送中</option><option>已送達</option><option>已刪除</option></select></label>' +
           '<label>日期(起)<input type="date" class="logi-in" id="lq-from" /></label>' +
           '<label>日期(迄)<input type="date" class="logi-in" id="lq-to" /></label>' +
         '</div>' +
@@ -4795,6 +4795,8 @@
     }
     function search() {
       var q = $("lq-q").value.trim().toLowerCase(), st = $("lq-st").value, f = $("lq-from").value, t = $("lq-to").value;
+      if (!q && !st && !f && !t) { $("logi-found").innerHTML = '<div class="empty-state">請輸入或選擇查詢條件(狀態選「全部」可列出所有紀錄)</div>'; return; }   // 預設不顯示任何紀錄
+      if (st === "*") st = "";
       var hit = all.filter(function (r) {
         if (st && r.status !== st) return false;
         if (f && r.date < f) return false;
