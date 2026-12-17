@@ -4756,6 +4756,7 @@
           '<label>日期(起)<input type="date" class="logi-in" id="lq-from" /></label>' +
           '<label>日期(迄)<input type="date" class="logi-in" id="lq-to" /></label>' +
         '</div>' +
+        '<div class="logi-btns"><button type="button" class="btn btn-sm btn-secondary" id="lq-xls">匯出 Excel</button></div>' +
         '<div class="logi-list" id="logi-found"></div></section>';
 
     var $ = function (id) { return document.getElementById(id); };
@@ -4795,7 +4796,9 @@
       $("logi-open").innerHTML = open.length ? headHtml() + open.map(function (r) { return rowHtml(r, true); }).join("") : '<div class="empty-state">目前沒有運送中的物流事項</div>';
       search();
     }
+    var lastHit = [];
     function search() {
+      lastHit = [];
       var q = $("lq-q").value.trim().toLowerCase(), st = $("lq-st").value, f = $("lq-from").value, t = $("lq-to").value;
       if (!q && !st && !f && !t) { $("logi-found").innerHTML = '<div class="empty-state">請輸入或選擇查詢條件(狀態選「全部」可列出所有紀錄)</div>'; return; }   // 預設不顯示任何紀錄
       if (st === "*") st = "";
@@ -4807,6 +4810,7 @@
         var hay = [r.date, r.proj, r.carrier, r.trackNo, r.recipient, r.byName].concat((r.items || []).map(function (i) { return i.name + " " + i.code; })).join(" ").toLowerCase();
         return q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
       });
+      lastHit = hit;
       $("logi-found").innerHTML = hit.length ? '<div class="logi-n">共 ' + hit.length + ' 筆</div>' + headHtml() + hit.slice(0, 300).map(function (r) { return rowHtml(r, false); }).join("") +
         (hit.length > 300 ? '<div class="logi-n">只顯示最近 300 筆,請縮小條件</div>' : '') : '<div class="empty-state">沒有符合的紀錄</div>';
     }
@@ -4893,6 +4897,25 @@
         showToast("已結案:已送達");
         return load();
       }).catch(function (err) { window.alert(err.message); b.disabled = false; });
+    });
+    // 匯出目前查詢結果(全部符合的筆數,不受畫面 300 筆限制);每個運送物品一列,物流事項欄位重複
+    $("lq-xls").addEventListener("click", function () {
+      if (!lastHit.length) { window.alert("沒有可匯出的查詢結果,請先設定查詢條件"); return; }
+      var rows = [];
+      lastHit.forEach(function (r) {
+        (r.items && r.items.length ? r.items : [{}]).forEach(function (it) {
+          rows.push({ "日期": r.date, "專案代號": r.proj || "", "物流公司": r.carrier || "", "物流單號": r.trackNo || "", "收件人": r.recipient || "",
+            "品名": it.name || "", "料號": it.code || "", "數量": it.qty || "", "狀態": r.status,
+            "建立人": r.byName || "", "結案/刪除日": r.closedTs ? new Date(r.closedTs).toLocaleDateString("zh-TW") : "" });
+        });
+      });
+      var ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [12, 14, 12, 18, 12, 24, 16, 8, 8, 12, 14].map(function (w) { return { wch: w }; });
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "運送紀錄");
+      var d = new Date();
+      XLSX.writeFile(wb, "運送紀錄_" + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + ".xlsx", XLSX_OPTS);
+      showToast("已匯出 " + lastHit.length + " 筆運送紀錄");
     });
     ["lq-q", "lq-st", "lq-from", "lq-to"].forEach(function (id) { $(id).addEventListener("input", search); });
     load();
