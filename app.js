@@ -155,9 +155,10 @@
     { key: "label", label: "標籤" },
     { key: "scan", label: "掃描收料(手機)" },
     { key: "sign_progs", label: "待簽核:編輯表單清單" },
-    { key: "sign_del", label: "待簽核:刪除項目" }
+    { key: "sign_del", label: "待簽核:刪除項目" },
+    { key: "logi_del", label: "物流:刪除項目" }
   ];
-  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false };
+  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false };
 
   function can(perm) { return !!(session && session.perms && session.perms[perm]); }
 
@@ -553,6 +554,7 @@
     if (parts[0] === "admin") return { view: "admin" };
     if (parts[0] === "erp") return { view: "erp", sub: parts[1] || "" };
     if (parts[0] === "label") return { view: "label", sub: parts[1] || "" };
+    if (parts[0] === "logi") return { view: "logi" };
     return { view: "home" };
   }
 
@@ -571,9 +573,9 @@
     // 含物料表格的頁面(專案/製令)在寬螢幕上用較寬的版面,避免出現左右捲軸
     app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "erp" && !!route.sub));
     // 功能列:目前所在頁面的按鍵反白
-    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn" };
+    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn" };
     var activeNav = navOf[route.view] || "home-btn";
-    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn"].forEach(function (id) {
+    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn"].forEach(function (id) {
       var b = document.getElementById(id);
       if (b) b.classList.toggle("active", id === activeNav);
     });
@@ -589,6 +591,8 @@
       renderErp(app, route.sub);
     } else if (route.view === "label") {
       renderLabel(app, route.sub);
+    } else if (route.view === "logi") {
+      renderLogi(app);
     } else {
       renderHome(app);
     }
@@ -922,7 +926,7 @@
         } else {
           var when = new Date(snap.ts).toLocaleString("zh-TW", { hour12: false });
           html += '<div class="rcv-count">共 ' + (snap.total || curRows.length) + ' 筆' + K.doneWord + '(清單更新:' + esc(when) + ')' +
-            (snap.total > curRows.length ? ',僅列出前 ' + curRows.length + ' 筆' : '') + '</div>';
+            (snap.total > curRows.length ? ',僅列出前 ' + curRows.length + ' 筆,本次只處理列出的' : '') + '</div>';
           html += curRows.length ? curRows.map(function (r, i) { return itemHtml(r, r.del ? "deleting" : "sheet", i); }).join("")
             : '<div class="empty-state">「' + esc(K.sheet) + '」工作表目前沒有資料</div>';
         }
@@ -976,7 +980,11 @@
     okBtn.addEventListener("click", function () {
       okBtn.disabled = true;
       msg.textContent = "送出中…";
-      api(K.reqApi).then(function (res) {
+      // 只簽核畫面上看到的這幾列;之後才寫進工作表的列留到下次
+      var seen = curRows.filter(function (r) { return !r.del; }).map(function (r) {
+        return { v: r.v, p: r.p, c: r.c, q: r.q, dt: r.dt, dn: r.dn };
+      });
+      api(K.reqApi, { rows: seen }).then(function (res) {
         if (!res.ok) throw new Error(res.error || "送出失敗");
         close();
         showToast("已送出" + K.title + "請求");
@@ -1453,13 +1461,14 @@
     }
 
     function rowHtml(f, i) {
+      var ro = f.canEdit === false, ti = ro ? ' title="只有新增者本人與主管理者可以修改"' : '', off = ro ? ' disabled' + ti : '';
       return '<div class="sign-row' + (f.f ? ' failed' : f.conf === "low" ? ' low' : '') + '" data-i="' + i + '">' +
         '<label class="sign-chk"><input type="checkbox" class="sign-pick" aria-label="勾選"' + (picked[f.id] ? ' checked' : '') + ' /></label>' +
-        '<select class="sign-name" aria-label="表單名稱">' + signNameOptions(f.name) + '</select>' +
+        '<select class="sign-name" aria-label="表單名稱"' + off + '>' + signNameOptions(f.name) + '</select>' +
         '<input class="sign-prog sign-prog-auto" value="' + esc(f.prog) + '" maxlength="10" readonly tabindex="-1" aria-label="程式代碼(依表單名稱自動帶入)" title="程式代碼依表單名稱自動帶入,不能手動輸入" />' +
-        '<input class="sign-dt" value="' + esc(f.docType) + '" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="單別" />' +
-        '<input class="sign-dn" value="' + esc(f.docNo) + '" inputmode="numeric" maxlength="16" autocomplete="off" aria-label="單號" />' +
-        '<input class="sign-vendor" value="' + esc(f.vendor) + '" maxlength="30" autocomplete="off" placeholder="廠商" aria-label="廠商" />' +
+        '<input' + off + ' class="sign-dt" value="' + esc(f.docType) + '" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="單別" />' +
+        '<input' + off + ' class="sign-dn" value="' + esc(f.docNo) + '" inputmode="numeric" maxlength="16" autocomplete="off" aria-label="單號" />' +
+        '<input' + off + ' class="sign-vendor" value="' + esc(f.vendor) + '" maxlength="30" autocomplete="off" placeholder="廠商" aria-label="廠商" />' +
         '<span class="sign-by" title="' + esc(f.by || "") + '"><i class="sign-by-l">上傳者:</i>' + esc(f.byName || String(f.by || "").split("@")[0] || "—") + '</span>' +
         '<span class="sign-img">' + (f.imgUrl && /^https:\/\//.test(f.imgUrl) ? '<a href="' + esc(f.imgUrl) + '" target="_blank" rel="noopener noreferrer" title="開啟這張表單的來源截圖"><i class="sign-img-l">圖片:</i>查看</a>' : '') + '</span>' +
         (canDelSign(f) ? '<button type="button" class="rcv-del sign-del" aria-label="刪除這一張">刪除</button>' : '<span></span>') +
@@ -1951,7 +1960,10 @@
         }
         if (!good.length) { msg("沒有可以送簽的表單"); return; }
         msg("送出中…");
-        return api("sign_request", { ids: good.map(function (f) { return f.id; }) }).then(function (res) {
+        // 一併送出剛檢查過的單號;檢查期間被別人改掉的,伺服器會拒絕
+        var checked = {};
+        good.forEach(function (f) { checked[f.id] = f.prog + "|" + f.docType + "|" + f.docNo; });
+        return api("sign_request", { ids: good.map(function (f) { return f.id; }), checked: checked }).then(function (res) {
           if (!res.ok) throw new Error(res.error || "送出失敗");
           msg("");
           showToast("已送出,稍後寫入待簽核清單");
@@ -2028,10 +2040,23 @@
     });
   }
   // 送簽前檢查:docs = ["程式|單別|單號", ...];回傳 { 單據: 原因 }(只有被擋下的才有,原因是要給送簽者看的文字)
+  // 伺服器一次最多查 20 張,分批查;結果裡沒出現的單據一律擋下(沒查到不等於可以送)
   function checkSignable(docs) {
-    return erpqRunOnce("sgc", { docs: docs }).then(function (result) {
-      var blocked = {};
-      (result.docs || []).forEach(function (d) { if (d.error) blocked[d.doc] = d.error; });
+    var blocked = {}, seen = {};
+    function batch(i) {
+      return erpqRunOnce("sgc", { docs: docs.slice(i, i + 20) }).then(function (result) {
+        (result.docs || []).forEach(function (d) {
+          seen[d.prog + "|" + d.doc] = true;
+          if (d.error) blocked[d.doc] = d.error;
+        });
+        return i + 20 < docs.length ? batch(i + 20) : blocked;
+      });
+    }
+    return batch(0).then(function () {
+      docs.forEach(function (s) {
+        var p = s.split("|"), doc = p[1] + "-" + p[2];
+        if (!seen[p[0].toUpperCase() + "|" + doc] && !blocked[doc]) blocked[doc] = "查不到確認碼,請檢查程式代碼、單別、單號";
+      });
       return blocked;
     });
   }
@@ -2699,7 +2724,9 @@
     try { return JSON.parse(lsGet(PENDING_KEY) || "{}"); } catch (e) { return {}; }
   }
 
-  // 已寫入 Excel 並發布(data.json 內容與修改相同)或超過 24 小時的暫存修改就移除
+  function storageSig(v) { return JSON.stringify([v.category, v.location, v.bin]); }
+
+  // 已寫入 Excel 並發布(data.json 內容與修改相同)、網站出現別人的新值、或超過 24 小時的暫存修改就移除
   function pruneLocalPending() {
     var pending = loadLocalPending();
     var byRow = {};
@@ -2708,7 +2735,8 @@
     Object.keys(pending).forEach(function (row) {
       var p = pending[row], it = byRow[row];
       var synced = it && it.code === p.code && it.category === p.category && it.location === p.location && it.bin === p.bin;
-      if (synced || Date.now() - p.ts > PENDING_TTL_MS) { delete pending[row]; changed = true; }
+      var replaced = it && p.old && p.old.indexOf(storageSig(it)) === -1;   // 不是送出前的值,也不是自己改的值
+      if (synced || replaced || Date.now() - p.ts > PENDING_TTL_MS) { delete pending[row]; changed = true; }
     });
     if (changed) lsSet(PENDING_KEY, JSON.stringify(pending));
   }
@@ -3172,7 +3200,9 @@
         .then(function (res) {
           if (!res.ok) throw new Error(res.error || "儲存失敗");
           var pending = loadLocalPending();
-          pending[item.row] = { row: item.row, code: item.code, category: vals.category, location: vals.location, bin: vals.bin, ts: Date.now() };
+          var prev = pending[item.row], old = prev && prev.code === item.code ? (prev.old || []).concat(storageSig(prev)) : [];
+          old.push(storageSig(rawItem), storageSig(item));   // 網站在寫入完成前可能出現的值
+          pending[item.row] = { row: item.row, code: item.code, category: vals.category, location: vals.location, bin: vals.bin, old: old, ts: Date.now() };
           lsSet(PENDING_KEY, JSON.stringify(pending));
           close();
           renderStorageResults();
@@ -3314,7 +3344,8 @@
       if (h.kind === "進貨") { cands.push(h); net += Number(h.qty) || 0; } else { net -= Number(h.qty) || 0; }
     });
     if (!cands.length || !(net > 0)) return null;
-    return { cands: cands.slice().reverse(), net: net };
+    net = Math.round(net * 1000) / 1000;
+    return { cands: cands.slice().reverse(), net: net, pos: byPo.length ? Object.keys(pos) : [] };
   }
 
   function returnBtnHtml(r) {
@@ -3338,7 +3369,7 @@
       var q = Number(h.qty) || 0;
       return { po: h.po, vendor: h.vendor || vendorOf[h.po] || "", docType: h.docType, docNo: h.docNo, qty: q, defQty: Math.min(q, info.net) };
     });
-    openReceiveDialog(r, { mode: "return", pairs: pairs, qty: pairs[0].defQty });
+    openReceiveDialog(r, { mode: "return", pairs: pairs, qty: pairs[0].defQty, net: info.net, netPos: info.pos });
   }
 
   // opts(可省略): { mode: "return"(退料,多進貨單別/單號欄位), pairs: [{po, vendor, order, docType, docNo, qty, defQty}], qty, warn, onSent, onClose }
@@ -3416,6 +3447,8 @@
     qtyEl.value = opts.qty > 0 ? opts.qty : defaultReceiveQty(r);
 
     var msg = modal.querySelector("#recv-msg"), okBtn = modal.querySelector("#recv-ok");
+    // 同一個視窗的重送(自動重試或再按一次確認)帶同一個編號,伺服器不會重複建立
+    var reqId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     if (opts.warn) msg.textContent = opts.warn;
     function close() {
       document.removeEventListener("keydown", onKey);
@@ -3432,12 +3465,14 @@
       var pair = curPair();
       var payload = {
         order: pair.order || orderOfRow(r), vendor: vEl.value.trim(), po: pEl.value.trim(),
-        code: r.materialCode, name: r.materialName, qty: qty
+        code: r.materialCode, name: r.materialName, qty: qty, reqId: reqId
       };
       if (isRet) {
         payload.docType = dtEl.value.trim();
         payload.docNo = dnEl.value.trim();
         if (!payload.docType || !payload.docNo) { msg.textContent = "請填入進貨單別與進貨單號"; return; }
+        if (qty > opts.net) { msg.textContent = "超過可退數量(最多 " + fmtNum(opts.net) + ")"; return; }
+        payload.net = opts.net; payload.netPos = opts.netPos;   // 伺服器再扣掉待處理的退料
       }
       msg.textContent = "送出中…";
       okBtn.disabled = true;
@@ -4658,6 +4693,234 @@
     });
   }
 
+  // ---------- 物流事項 ----------
+  // 資料存在後端(雲端硬碟 JSON):追蹤一覽表 = 狀態「運送中」;結案只把狀態改成「已送達」,紀錄不刪除,可在「查詢所有運送紀錄」找到
+  function renderLogi(app) {
+    var all = [], gen = (renderLogi.gen = (renderLogi.gen || 0) + 1);
+    function alive() { return renderLogi.gen === gen && !!document.getElementById("logi-open"); }
+    var COLS = ["日期", "專案代號", "物流公司", "物流單號", "收件人", "運送物品", "狀態"];
+    function itemsHtml(r) {
+      return (r.items || []).map(function (it) {
+        return '<div>' + esc(it.name) + (it.code ? ' / ' + esc(it.code) : '') + (it.qty ? ' × ' + esc(it.qty) : '') + '</div>';
+      }).join("");
+    }
+    function rowHtml(r, withClose) {
+      var vals = [r.date, r.proj, r.carrier, r.trackNo, r.recipient, null, r.status];
+      var cells = vals.map(function (v, i) {
+        return '<div class="logi-c" data-label="' + COLS[i] + '">' + (v === null ? itemsHtml(r) : esc(v)) + '</div>';
+      }).join("");
+      var last = withClose
+        ? '<button type="button" class="btn btn-sm btn-secondary logi-edit" data-id="' + esc(r.id) + '">編輯</button>' +
+          '<button type="button" class="btn btn-sm logi-close" data-id="' + esc(r.id) + '">結案</button>' +
+          (can("logi_del") ? '<button type="button" class="btn btn-sm btn-secondary logi-del" data-id="' + esc(r.id) + '">刪除</button>' : '')
+        : (r.closedTs ? '<span class="logi-done">' + esc(new Date(r.closedTs).toLocaleDateString("zh-TW")) + (r.status === "已刪除" ? ' 刪除' : ' 結案') + '</span>' : '');
+      return '<div class="logi-row' + (r.status === "已送達" ? ' is-done' : '') + '">' + cells + '<div class="logi-c logi-act">' + last + '</div></div>';
+    }
+    function headHtml() {
+      return '<div class="logi-row logi-head">' + COLS.map(function (c) { return '<div class="logi-c">' + c + '</div>'; }).join("") + '<div class="logi-c logi-act"></div></div>';
+    }
+    function itemRow() {
+      return '<div class="logi-item">' +
+        '<input type="text" class="logi-in li-name" placeholder="品名" maxlength="80" />' +
+        '<input type="text" class="logi-in li-code" placeholder="料號" maxlength="40" />' +
+        '<input type="text" class="logi-in li-qty" placeholder="數量" maxlength="12" inputmode="decimal" />' +
+        '<button type="button" class="btn btn-sm btn-secondary li-del" title="移除此列" aria-label="移除此列">✕</button></div>';
+    }
+
+    app.innerHTML =
+      '<div class="breadcrumb"><a href="#/">首頁</a> / 物流</div>' +
+      '<h1 class="page-title">物流</h1>' +
+      '<section class="sign-card"><h2 class="sign-h">物流事項建立</h2>' +
+        '<div class="logi-form">' +
+          '<label>日期<input type="date" class="logi-in" id="lg-date" /></label>' +
+          '<label>專案代號<input type="text" class="logi-in" id="lg-proj" maxlength="40" /></label>' +
+          '<label>物流公司<span class="logi-carrier"><input type="text" class="logi-in" id="lg-carrier" maxlength="40" autocomplete="off" />' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="lg-carrier-dd" title="選擇物流公司" aria-label="展開物流公司選單">▼</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary" id="lg-carrier-edit" title="編輯下拉選單">編輯</button>' +
+            '<div class="logi-menu" id="lg-menu" hidden></div></span></label>' +
+          '<label>物流單號<input type="text" class="logi-in" id="lg-no" maxlength="60" /></label>' +
+          '<label>收件人<input type="text" class="logi-in" id="lg-to" maxlength="40" /></label>' +
+        '</div>' +
+        '<div class="logi-sub">運送物品</div>' +
+        '<div id="lg-items">' + itemRow() + '</div>' +
+        '<div class="logi-btns"><button type="button" class="btn btn-sm btn-secondary" id="lg-more">+ 運送物品</button>' +
+          '<button type="button" class="btn btn-sm" id="lg-ok">確認</button>' +
+          '<button type="button" class="btn btn-sm btn-secondary" id="lg-cancel" hidden>取消編輯</button></div>' +
+      '</section>' +
+      '<section class="sign-card"><h2 class="sign-h">物流事項追蹤一覽表 <span class="sign-count" id="logi-count"></span></h2>' +
+        '<div class="logi-list" id="logi-open"><div class="empty-state">讀取中…</div></div></section>' +
+      '<section class="sign-card"><h2 class="sign-h">查詢所有運送紀錄</h2>' +
+        '<div class="logi-form">' +
+          '<label>關鍵字<input type="text" class="logi-in" id="lq-q" placeholder="專案、單號、收件人、品名、料號…" /></label>' +
+          '<label>狀態<select class="logi-in" id="lq-st"><option value=""></option><option value="*">全部</option><option>運送中</option><option>已送達</option><option>已刪除</option></select></label>' +
+          '<label>日期(起)<input type="date" class="logi-in" id="lq-from" /></label>' +
+          '<label>日期(迄)<input type="date" class="logi-in" id="lq-to" /></label>' +
+        '</div>' +
+        '<div class="logi-btns"><button type="button" class="btn btn-sm btn-secondary" id="lq-xls">匯出 Excel</button></div>' +
+        '<div class="logi-list" id="logi-found"></div></section>';
+
+    var $ = function (id) { return document.getElementById(id); };
+    $("lg-date").value = todayYmd();
+    // 物流公司下拉選單:可直接輸入;「編輯」可增減選項(存在這台裝置的瀏覽器)
+    var CARRIER_KEY = "wms_logi_carriers", CARRIER_DEF = ["順豐", "大榮", "再興"];
+    function carriers() {
+      try { var v = JSON.parse(localStorage.getItem(CARRIER_KEY)); if (Array.isArray(v) && v.length) return v; } catch (e) { /* 用預設 */ }
+      return CARRIER_DEF.slice();
+    }
+    function paintCarriers() {
+      $("lg-menu").innerHTML = carriers().map(function (c) { return '<button type="button" class="logi-opt" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }).join("");
+    }
+    paintCarriers();
+    $("lg-carrier-dd").addEventListener("click", function (e) { e.preventDefault(); $("lg-menu").hidden = !$("lg-menu").hidden; });
+    $("lg-menu").addEventListener("click", function (e) {
+      var o = e.target.closest(".logi-opt");
+      if (!o) return;
+      $("lg-carrier").value = o.getAttribute("data-v");
+      $("lg-menu").hidden = true;
+    });
+    document.addEventListener("click", function hide(e) {
+      if (!alive()) { document.removeEventListener("click", hide); return; }
+      if (!e.target.closest(".logi-carrier")) $("lg-menu").hidden = true;
+    });
+    $("lg-carrier-edit").addEventListener("click", function () {
+      var v = window.prompt("編輯物流公司選項(用逗號分隔)。清空按確定可恢復預設。", carriers().join(","));
+      if (v === null) return;
+      var list = v.split(/[,,、]/).map(function (x) { return x.trim(); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+      try { if (list.length) localStorage.setItem(CARRIER_KEY, JSON.stringify(list)); else localStorage.removeItem(CARRIER_KEY); } catch (e) { /* 無法儲存就只有這次有效 */ }
+      paintCarriers();
+    });
+
+    function paint() {
+      var open = all.filter(function (r) { return r.status === "運送中"; });
+      $("logi-count").textContent = open.length ? "(" + open.length + ")" : "";
+      $("logi-open").innerHTML = open.length ? headHtml() + open.map(function (r) { return rowHtml(r, true); }).join("") : '<div class="empty-state">目前沒有運送中的物流事項</div>';
+      search();
+    }
+    var lastHit = [];
+    function search() {
+      lastHit = [];
+      var q = $("lq-q").value.trim().toLowerCase(), st = $("lq-st").value, f = $("lq-from").value, t = $("lq-to").value;
+      if (!q && !st && !f && !t) { $("logi-found").innerHTML = '<div class="empty-state">請輸入或選擇查詢條件(狀態選「全部」可列出所有紀錄)</div>'; return; }   // 預設不顯示任何紀錄
+      if (st === "*") st = "";
+      var hit = all.filter(function (r) {
+        if (st && r.status !== st) return false;
+        if (f && r.date < f) return false;
+        if (t && r.date > t) return false;
+        if (!q) return true;
+        var hay = [r.date, r.proj, r.carrier, r.trackNo, r.recipient, r.byName].concat((r.items || []).map(function (i) { return i.name + " " + i.code; })).join(" ").toLowerCase();
+        return q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
+      });
+      lastHit = hit;
+      $("logi-found").innerHTML = hit.length ? '<div class="logi-n">共 ' + hit.length + ' 筆</div>' + headHtml() + hit.slice(0, 300).map(function (r) { return rowHtml(r, false); }).join("") +
+        (hit.length > 300 ? '<div class="logi-n">只顯示最近 300 筆,請縮小條件</div>' : '') : '<div class="empty-state">沒有符合的紀錄</div>';
+    }
+    function load() {
+      return api("logi_list").then(function (res) {
+        if (!alive()) return;
+        if (!res.ok) throw new Error(res.error || "讀取失敗");
+        all = res.list || [];
+        paint();
+      }).catch(function (err) { if (alive()) $("logi-open").innerHTML = '<div class="empty-state">' + esc(err.message) + '</div>'; });
+    }
+
+    // 編輯:把該筆載入上方表單,按「儲存修改」送出;editId 為空 = 新增模式
+    var editId = "";
+    function resetForm() {
+      editId = "";
+      ["lg-proj", "lg-carrier", "lg-no", "lg-to"].forEach(function (id) { $(id).value = ""; });
+      $("lg-date").value = todayYmd();
+      $("lg-items").innerHTML = itemRow();
+      $("lg-ok").textContent = "確認";
+      $("lg-cancel").hidden = true;
+    }
+    $("lg-cancel").addEventListener("click", resetForm);
+    $("lg-more").addEventListener("click", function () { $("lg-items").insertAdjacentHTML("beforeend", itemRow()); });
+    $("lg-items").addEventListener("click", function (e) {
+      var b = e.target.closest(".li-del");
+      if (!b) return;
+      var rows = $("lg-items").querySelectorAll(".logi-item");
+      if (rows.length > 1) b.parentNode.remove(); else rows[0].querySelectorAll("input").forEach(function (i) { i.value = ""; });
+    });
+    $("lg-ok").addEventListener("click", function () {
+      var items = [].map.call($("lg-items").querySelectorAll(".logi-item"), function (r) {
+        return { name: r.querySelector(".li-name").value.trim(), code: r.querySelector(".li-code").value.trim(), qty: r.querySelector(".li-qty").value.trim() };
+      }).filter(function (i) { return i.name || i.code || i.qty; });
+      var v = { date: $("lg-date").value, proj: $("lg-proj").value.trim(), carrier: $("lg-carrier").value.trim(), trackNo: $("lg-no").value.trim(), recipient: $("lg-to").value.trim(), items: items };
+      if (!v.date) { window.alert("請選擇日期"); return; }
+      if (!v.carrier) { window.alert("請填物流公司"); return; }
+      if (!items.length) { window.alert("請至少填一項運送物品"); return; }
+      var btn = $("lg-ok");
+      btn.disabled = true;
+      if (editId) v.id = editId;
+      api(editId ? "logi_edit" : "logi_add", v).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "儲存失敗");
+        showToast(editId ? "已儲存修改" : "已新增到追蹤一覽表");
+        resetForm();
+        return load();
+      }).catch(function (err) { window.alert(err.message); }).then(function () { btn.disabled = false; });
+    });
+    $("logi-open").addEventListener("click", function (e) {
+      var ed = e.target.closest(".logi-edit");
+      if (ed) {
+        var r = all.filter(function (x) { return x.id === ed.getAttribute("data-id"); })[0];
+        if (!r) return;
+        editId = r.id;
+        $("lg-date").value = r.date; $("lg-proj").value = r.proj || ""; $("lg-carrier").value = r.carrier || "";
+        $("lg-no").value = r.trackNo || ""; $("lg-to").value = r.recipient || "";
+        $("lg-items").innerHTML = "";
+        (r.items && r.items.length ? r.items : [{}]).forEach(function (it) {
+          $("lg-items").insertAdjacentHTML("beforeend", itemRow());
+          var row = $("lg-items").lastElementChild;
+          row.querySelector(".li-name").value = it.name || ""; row.querySelector(".li-code").value = it.code || ""; row.querySelector(".li-qty").value = it.qty || "";
+        });
+        $("lg-ok").textContent = "儲存修改"; $("lg-cancel").hidden = false;
+        $("lg-date").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      var d = e.target.closest(".logi-del");
+      if (d) {
+        if (!window.confirm("確定刪除這筆物流事項?(會從追蹤一覽表移除,紀錄仍保留在查詢中,狀態為「已刪除」)")) return;
+        d.disabled = true;
+        api("logi_delete", { id: d.getAttribute("data-id") }).then(function (res) {
+          if (!res.ok) throw new Error(res.error || "刪除失敗");
+          showToast("已刪除");
+          return load();
+        }).catch(function (err) { window.alert(err.message); d.disabled = false; });
+        return;
+      }
+      var b = e.target.closest(".logi-close");
+      if (!b) return;
+      if (!window.confirm("確定結案?狀態會改為「已送達」並從追蹤一覽表移除(紀錄仍可在下方查詢)。")) return;
+      b.disabled = true;
+      api("logi_close", { id: b.getAttribute("data-id") }).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "結案失敗");
+        showToast("已結案:已送達");
+        return load();
+      }).catch(function (err) { window.alert(err.message); b.disabled = false; });
+    });
+    // 匯出目前查詢結果(全部符合的筆數,不受畫面 300 筆限制);每個運送物品一列,物流事項欄位重複
+    $("lq-xls").addEventListener("click", function () {
+      if (!lastHit.length) { window.alert("沒有可匯出的查詢結果,請先設定查詢條件"); return; }
+      var rows = [];
+      lastHit.forEach(function (r) {
+        (r.items && r.items.length ? r.items : [{}]).forEach(function (it) {
+          rows.push({ "日期": r.date, "專案代號": r.proj || "", "物流公司": r.carrier || "", "物流單號": r.trackNo || "", "收件人": r.recipient || "",
+            "品名": it.name || "", "料號": it.code || "", "數量": it.qty || "", "狀態": r.status,
+            "建立人": r.byName || "", "結案/刪除日": r.closedTs ? new Date(r.closedTs).toLocaleDateString("zh-TW") : "" });
+        });
+      });
+      var ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [12, 14, 12, 18, 12, 24, 16, 8, 8, 12, 14].map(function (w) { return { wch: w }; });
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "運送紀錄");
+      var d = new Date();
+      XLSX.writeFile(wb, "運送紀錄_" + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + ".xlsx", XLSX_OPTS);
+      showToast("已匯出 " + lastHit.length + " 筆運送紀錄");
+    });
+    ["lq-q", "lq-st", "lq-from", "lq-to"].forEach(function (id) { $(id).addEventListener("input", search); });
+    load();
+  }
+
   function renderLabel(app, sub) {
     if (!can("label")) {   // 沒有「標籤」權限:整個標籤頁(自動 / 半自動選取、手動設置)都不能用
       app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / 標籤</div><h1 class="page-title">標籤</h1>' +
@@ -5153,12 +5416,15 @@
           .catch(function (err) {
             // 兩把都解不開:金鑰可能剛換過,先向伺服器取最新金鑰再試一次;仍不行才要求重新登入
             if (!err || err.name !== "OperationError") throw err;
+            // 連不到伺服器就沒辦法判斷是不是換了金鑰(可能只是下載到壞檔),不登出
+            var unsure = new Error("資料讀不出來,請確認網路後重新整理");
             return api("me").then(function (res) {
-              if (!res || !res.ok || !res.key) throw err;
+              if (!res || !res.ok) throw unsure;
+              if (!res.key) throw err;
               takeKeys(res);
               setSession(session);
               return decryptAny(r.buf, [session.key, session.keyPrev]);
-            }, function () { throw err; });
+            }, function () { throw unsure; });
           })
           .then(function (data) { return { data: data, tag: r.tag }; });
       })
@@ -5240,9 +5506,12 @@
       var old = state.data, oldJson = JSON.stringify(old);
       return loadData().then(function () {
         if (JSON.stringify(state.data) === oldJson) return;
-        var y = window.scrollY;
-        render();
-        window.scrollTo(0, y); // 自動更新不把畫面捲回頂端
+        // ERP 頁不重畫(會清掉查詢結果和勾選);新資料已載入,換頁後就看得到
+        if (parseHash().view !== "erp") {
+          var y = window.scrollY;
+          render();
+          window.scrollTo(0, y); // 自動更新不把畫面捲回頂端
+        }
         if (state.data.sourceUpdatedAt !== old.sourceUpdatedAt) {
           dataFastUntil = 0;
           showToast("已自動載入最新 WMS 資料(版本 " + state.data.sourceUpdatedAt + ")");

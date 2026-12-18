@@ -109,9 +109,9 @@ function makeSession_(email) {
 // cost 庫存單位成本(有此權限才在 auth / me 回傳 COST_KEY,網頁才能解開 cost.enc)
 // 帳號記錄裡沒有 perms 的舊帳號 = 只有「儲位編輯」(維持原本能做的事)。主管理者(ADMIN_EMAIL)永遠全部權限。
 
-var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del'];
+var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del', 'logi_del'];
 // 沒設定過的項目用預設值:儲位編輯、收料、標籤、掃描原本所有人都能用,所以舊帳號維持有這幾項
-var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false };
+var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false };
 
 // 單位成本金鑰:只給有 cost 權限的人
 function costKeyFor_(perms) {
@@ -270,7 +270,8 @@ function adminAction_(body, user) {
     var wasOn = old.enabled !== false;
     var hadCost = wasOn && (isPrimaryAdmin_(email0) || normPerms_(old.perms).cost);
     var nowCost = enabled && (isPrimaryAdmin_(newEmail) || normPerms_(JSON.parse(p.getProperty(USER_PREFIX + newEmail)).perms).cost);
-    if (wasOn && !enabled) rotateKeys_(true, true);
+    // 停用,或帳號換人(Email 改掉):舊使用者手上的金鑰要失效
+    if (wasOn && (!enabled || newEmail !== email0)) rotateKeys_(true, true);
     else if (hadCost && !nowCost) rotateKeys_(false, true);
     return { ok: true, users: listUsers_() };
   }
@@ -342,6 +343,28 @@ function saveReceipt_(body, user, kind) {
   qty = Math.round(qty * 1000) / 1000;
   var docType = clip_(body.docType, 20), docNo = clip_(body.docNo, 40);
   if (isRet && (!docType || !docNo)) return { ok: false, error: '請填入進貨單別與進貨單號' };
+  // 防重複:同一視窗重送時直接回上次結果(保留 6 小時;呼叫端 doPost 已加鎖)
+  var reqKey = body.reqId ? 'REQ_' + K.prefix + clip_(body.reqId, 40) : '';
+  var sig = JSON.stringify([code, qty, docType, docNo, clip_(body.po, 100), clip_(body.vendor, 100)]);
+  var prev = reqKey && CacheService.getScriptCache().get(reqKey);
+  if (prev) {
+    prev = JSON.parse(prev);
+    if (prev.sig === sig) return { ok: true, id: prev.id };
+    return { ok: false, error: '上一次其實已經送出,請關閉視窗並到清單確認,避免重複' };
+  }
+  // 可退數量(網頁依進退貨履歷算出)還要扣掉尚未進履歷的退料:排隊中 + 「退料」工作表快照
+  if (isRet && body.net != null) {
+    var netPos = Array.isArray(body.netPos) ? body.netPos.map(function (p) { return clip_(p, 32); }) : [];
+    var snap = readJson_(K.snapKey);
+    var waiting = listReceipts_(kind).map(function (r) { return { p: r.po, c: r.code, q: r.qty }; })
+      .concat((snap && snap.rows) || []).reduce(function (sum, r) {
+        var hit = clip_(r.c, 32) === clip_(code, 32) && (!netPos.length || netPos.indexOf(clip_(r.p, 32)) >= 0);
+        return hit ? sum + (Number(r.q) || 0) : sum;
+      }, 0);
+    if (qty + waiting > Number(body.net) + 0.0005) {
+      return { ok: false, error: '超過可退數量:可退 ' + Number(body.net) + ',待處理的退料已有 ' + waiting };
+    }
+  }
   if (listReceipts_(kind).length >= MAX_RECEIPTS) return { ok: false, error: '待處理的' + K.what + '過多,請稍後再試' };
   var ts = Date.now();
   var id = ts + '_' + Math.random().toString(36).slice(2, 8);
@@ -352,6 +375,7 @@ function saveReceipt_(body, user, kind) {
   };
   if (isRet) { rec.docType = docType; rec.docNo = docNo; }
   props_().setProperty(K.prefix + id, JSON.stringify(rec));
+  if (reqKey) CacheService.getScriptCache().put(reqKey, JSON.stringify({ id: id, sig: sig }), 21600);
   return { ok: true, id: id };
 }
 
@@ -415,15 +439,27 @@ function puriView_(kind) {
   return { ok: true, queued: req, status: st };
 }
 
-function requestPuri_(user, kind) {
+function requestPuri_(user, kind, rows) {
   var K = kindOf_(kind);
   var v = puriView_(kind);
   if (v.queued) return { ok: false, error: '已有' + K.label + '請求排隊中,請稍候' };
   if (v.status && v.status.state === 'running') return { ok: false, error: K.label + '正在執行中' };
   var dn = listDeletes_(kind).length;   // 有刪除還沒同步到 Excel,這時送出會把已刪除的列也建成單據
   if (dn) return { ok: false, error: '還有 ' + dn + ' 筆刪除正在同步到 Excel(約 5 分鐘內),請稍後再確認' };
-  props_().setProperty(K.reqKey, JSON.stringify({ ts: Date.now(), by: user.email }));
+  // 使用者在畫面上看到的列:電腦端只建這幾列的單
+  var seen = (Array.isArray(rows) ? rows : []).slice(0, RSNAP_MAX_ROWS).map(function (r) {
+    r = r || {};
+    return { v: clip_(r.v, 20), p: clip_(r.p, 32), c: clip_(r.c, 32), q: Number(r.q) || 0, dt: clip_(r.dt, 12), dn: clip_(r.dn, 24) };
+  });
+  if (!seen.length) return { ok: false, error: '沒有收到清單內容,請重新整理網站後再試' };
+  props_().setProperty(K.reqKey, JSON.stringify({ ts: Date.now(), by: user.email, rows: seen }));
   return { ok: true };
+}
+
+// 電腦端建單前查詢:網站送出的簽核執行中時,回傳可處理的列;否則 rows = null(在對話中手動執行,處理整張工作表)
+function puriAllow_(kind) {
+  var st = puriView_(kind).status;
+  return { ok: true, rows: st && st.state === 'running' && st.rows ? st.rows : null };
 }
 
 // Claude 取請求:有排隊中的請求且目前沒有執行中,就取走並標記為執行中
@@ -442,7 +478,7 @@ function puriClaim_(kind) {
   if (!v.queued) return { ok: true, pending: false };
   if (v.status && v.status.state === 'running') return { ok: true, pending: false, busy: true };
   props_().deleteProperty(K.reqKey);
-  props_().setProperty(K.statusKey, JSON.stringify({ state: 'running', msg: '', ts: Date.now(), by: v.queued.by }));
+  props_().setProperty(K.statusKey, JSON.stringify({ state: 'running', msg: '', ts: Date.now(), by: v.queued.by, rows: v.queued.rows }));
   return { ok: true, pending: true, request: v.queued };
 }
 
@@ -616,6 +652,11 @@ function findSignForm_(all, prog, dt, dn, exceptId) {
   return null;
 }
 
+// 修改權限:只有新增者本人與主管理者
+function canEditSign_(rec, email) {
+  return isPrimaryAdmin_(email) || normEmail_(rec.by) === normEmail_(email);
+}
+
 // 辨識程式送上來的表單:同一張(程式代碼+單別+單號)再送只更新,不重複
 function pushSignForms_(body, by) {
   var forms = Array.isArray(body.forms) ? body.forms : [];
@@ -627,6 +668,7 @@ function pushSignForms_(body, by) {
     var c = cleanSignFields_({ docType: f.docType, docNo: f.docNo, prog: f.prog || 'UNKNOWN', name: f.progName || f.name, vendor: f.vendor });
     if (c.error) { skipped++; return; }
     var old = findSignForm_(all, c.prog, c.docType, c.docNo, '');
+    if (old && !canEditSign_(old, by)) { skipped++; return; }   // 別人的項目不能用重傳截圖覆蓋
     var rec = old || { id: newId_(), ts: now, n: 0, by: clip_(by, 60) };
     rec.name = c.name || rec.name || '';
     rec.prog = c.prog; rec.docType = c.docType; rec.docNo = c.docNo;
@@ -735,6 +777,7 @@ function saveSignForm_(body, user) {
   if (id) {
     rec = all.filter(function (r) { return r.id === id; })[0];
     if (!rec) return { ok: false, error: '這張已經不存在,請重新整理' };
+    if (!canEditSign_(rec, user.email)) return { ok: false, error: '只能修改自己新增的表單' };
   } else {
     if (all.length >= MAX_SIGN_FORMS) return { ok: false, error: '待簽核表單已達上限(' + MAX_SIGN_FORMS + ' 張),請先刪除不用的' };
     rec = { id: newId_(), ts: Date.now(), n: 1, by: user.email, src: '手動', conf: 'high' };
@@ -803,6 +846,9 @@ function requestSign_(body, user) {
   for (var i = 0; i < ids.length; i++) {
     var r = byId[ids[i]];
     if (!r) return { ok: false, error: '有表單已經不存在,請重新整理後再勾選' };
+    if (!body.checked || body.checked[r.id] !== r.prog + '|' + r.docType + '|' + r.docNo) {
+      return { ok: false, error: r.docType + '-' + r.docNo + ' 的內容在檢查後有變動,沒有送簽,請重新整理後再勾選' };
+    }
     items.push({ id: r.id, name: r.name || '', prog: r.prog, docType: r.docType, docNo: r.docNo, vendor: r.vendor || '', by: displayName_(r.by), img: r.imgUrl || '' });   // by = 上傳者姓名(寫進待簽核清單「上傳者」欄)
   }
   props_().setProperty(KINDS.sign.reqKey, JSON.stringify({ ts: Date.now(), by: user.email, items: items }));
@@ -1313,6 +1359,86 @@ function changeOption_(body) {
   return { ok: true, options: opts };
 }
 
+
+// ---------- 物流事項(存雲端硬碟 JSON;結案只改狀態,紀錄永遠保留供查詢) ----------
+
+var LOGI_FILE = '物流紀錄.json';
+var LOGI_FILE_KEY = 'LOGI_FILE_ID';
+var LOGI_MAX = 20000;   // 筆數上限,保護單一 JSON 檔不要無限長大
+
+function logiFile_() {
+  var id = props_().getProperty(LOGI_FILE_KEY);
+  if (id) { try { return DriveApp.getFileById(id); } catch (e) { /* 檔案被刪了就重建 */ } }
+  var p = DriveApp.getFoldersByName('ATK');
+  var f = (p.hasNext() ? p.next() : DriveApp.getRootFolder()).createFile(LOGI_FILE, '[]', 'application/json');
+  props_().setProperty(LOGI_FILE_KEY, f.getId());
+  return f;
+}
+function logiRead_() { return JSON.parse(logiFile_().getBlob().getDataAsString('UTF-8') || '[]'); }
+function logiWrite_(list) { logiFile_().setContent(JSON.stringify(list)); }
+
+function logiList_() {
+  var list = logiRead_();
+  list.forEach(function (r) { r.byName = displayName_(r.by); if (r.closedBy) r.closedByName = displayName_(r.closedBy); });
+  list.sort(function (a, b) { return b.ts - a.ts; });
+  return { ok: true, list: list };
+}
+
+function logiAdd_(body, me) {
+  var date = clip_(body.date, 10), proj = clip_(body.proj, 40), carrier = clip_(body.carrier, 40), no = clip_(body.trackNo, 60), to = clip_(body.recipient, 40);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: '請選擇日期' };
+  if (!carrier) return { ok: false, error: '請填物流公司' };
+  var items = (Array.isArray(body.items) ? body.items : []).slice(0, 100).map(function (it) {
+    return { name: clip_(it && it.name, 80), code: clip_(it && it.code, 40), qty: clip_(it && it.qty, 12) };
+  }).filter(function (it) { return it.name || it.code || it.qty; });
+  if (!items.length) return { ok: false, error: '請至少填一項運送物品' };
+  var list = logiRead_();
+  if (list.length >= LOGI_MAX) return { ok: false, error: '物流紀錄已達上限(' + LOGI_MAX + ' 筆),請洽管理者' };
+  var rec = { id: newId_(), ts: Date.now(), date: date, proj: proj, carrier: carrier, trackNo: no, recipient: to, items: items, status: '運送中', by: me.email };
+  list.push(rec);
+  logiWrite_(list);
+  return { ok: true, id: rec.id };
+}
+
+// 編輯:只能改運送中的項目,欄位規則同新增;記錄最後修改人與時間
+function logiEdit_(body, me) {
+  var date = clip_(body.date, 10), proj = clip_(body.proj, 40), carrier = clip_(body.carrier, 40), no = clip_(body.trackNo, 60), to = clip_(body.recipient, 40);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: '請選擇日期' };
+  if (!carrier) return { ok: false, error: '請填物流公司' };
+  var items = (Array.isArray(body.items) ? body.items : []).slice(0, 100).map(function (it) {
+    return { name: clip_(it && it.name, 80), code: clip_(it && it.code, 40), qty: clip_(it && it.qty, 12) };
+  }).filter(function (it) { return it.name || it.code || it.qty; });
+  if (!items.length) return { ok: false, error: '請至少填一項運送物品' };
+  var list = logiRead_(), id = String(body.id || ''), found = null;
+  list.forEach(function (r) { if (r.id === id) found = r; });
+  if (!found) return { ok: false, error: '找不到這筆物流事項' };
+  if (found.status !== '運送中') return { ok: false, error: '只能編輯運送中的項目' };
+  found.date = date; found.proj = proj; found.carrier = carrier; found.trackNo = no; found.recipient = to; found.items = items;
+  found.editedTs = Date.now(); found.editedBy = me.email;
+  logiWrite_(list);
+  return { ok: true };
+}
+
+// 刪除 = 軟刪除:狀態改「已刪除」,從追蹤一覽表消失但紀錄保留,查詢仍找得到(需權限 logi_del)
+function logiDelete_(body, me) {
+  if (!me.perms.logi_del) return { ok: false, error: '您沒有「物流:刪除項目」的權限' };
+  var list = logiRead_(), id = String(body.id || ''), found = null;
+  list.forEach(function (r) { if (r.id === id) found = r; });
+  if (!found) return { ok: false, error: '找不到這筆物流事項' };
+  if (found.status !== '運送中') return { ok: false, error: '只能刪除運送中的項目' };
+  found.status = '已刪除'; found.closedTs = Date.now(); found.closedBy = me.email;
+  logiWrite_(list);
+  return { ok: true };
+}
+
+function logiClose_(body, me) {
+  var list = logiRead_(), id = String(body.id || ''), found = null;
+  list.forEach(function (r) { if (r.id === id) found = r; });
+  if (!found) return { ok: false, error: '找不到這筆物流事項' };
+  if (found.status !== '已送達') { found.status = '已送達'; found.closedTs = Date.now(); found.closedBy = me.email; logiWrite_(list); }
+  return { ok: true };
+}
+
 // ---------- 進入點 ----------
 
 function doPost(e) {
@@ -1436,7 +1562,7 @@ function doPost(e) {
     }
     if (action === 'puri09_status' || action === 'puri09_request') {
       if (!me.perms.erp_receipt) return denied_('進貨單簽核');
-      return json_(action === 'puri09_request' ? requestPuri_(me, 'receipt') : puriView_('receipt'));
+      return json_(action === 'puri09_request' ? requestPuri_(me, 'receipt', body.rows) : puriView_('receipt'));
     }
     if (action.indexOf('sign') === 0 && ['signprogs_get', 'signprogs_save', 'signprogs_reset', 'signforms_list', 'signforms_save', 'signforms_add', 'signforms_delete', 'signforms_done', 'sign_status', 'sign_request',
         'signimg_upload', 'signimg_list'].indexOf(action) !== -1) {
@@ -1448,7 +1574,7 @@ function doPost(e) {
         if (action === 'signprogs_reset') { props_().deleteProperty(SIGN_PROGS_KEY); return json_({ ok: true, progs: null }); }
         return json_(saveSignProgs_(body));
       }
-      if (action === 'signforms_list') return json_({ ok: true, forms: listSignForms_().map(function (f) { f.byName = displayName_(f.by); return f; }), watch: watchLast_(), now: Date.now() });
+      if (action === 'signforms_list') return json_({ ok: true, forms: listSignForms_().map(function (f) { f.byName = displayName_(f.by); f.canEdit = canEditSign_(f, me.email); return f; }), watch: watchLast_(), now: Date.now() });
       if (action === 'signforms_save') return json_(saveSignForm_(body, me));
       if (action === 'signforms_add') return json_(addSignForms_(body, me));
       if (action === 'signforms_delete') return json_(deleteSignForm_(body, me));
@@ -1460,6 +1586,11 @@ function doPost(e) {
         return { id: r.id, ts: r.ts, by: r.by, byName: displayName_(r.by), name: r.name, state: r.state, msg: r.msg, n: r.n };
       }) });
     }
+    if (action === 'logi_list') return json_(logiList_());   // 物流事項:所有登入同仁都能用
+    if (action === 'logi_add') return json_(logiAdd_(body, me));
+    if (action === 'logi_delete') return json_(logiDelete_(body, me));
+    if (action === 'logi_close') return json_(logiClose_(body, me));
+    if (action === 'logi_edit') return json_(logiEdit_(body, me));
     if (action === 'erpq_request') return json_(erpqRequest_(body, me));
     if (action === 'erpq_get') return json_(erpqGet_(body, me));
     if (action === 'return_list') {
@@ -1472,7 +1603,7 @@ function doPost(e) {
     }
     if (action === 'ret_status' || action === 'ret_request') {
       if (!me.perms.erp_return) return denied_('退貨單簽核');
-      return json_(action === 'ret_request' ? requestPuri_(me, 'ret') : puriView_('ret'));
+      return json_(action === 'ret_request' ? requestPuri_(me, 'ret', body.rows) : puriView_('ret'));
     }
     if (action === 'sched_get' || action === 'sched_set' || action === 'sched_delete') {
       if (!me.isAdmin) return json_({ ok: false, error: '只有管理者可以使用' });
@@ -1506,7 +1637,7 @@ function doGet(e) {
   try {
     if (p.action === 'pull' || p.action === 'ack' || p.action === 'set_data_key' || p.action === 'set_cost_key' || p.action === 'get_keys' || p.action === 'rotate_keys' || p.action === 'wms_report' ||
         p.action === 'puri09_claim' || p.action === 'puri09_report' || p.action === 'ret_claim' || p.action === 'ret_report' ||
-        p.action === 'sign_claim' || p.action === 'sign_report' || p.action === 'sign_ack' || p.action === 'sign_notify_ack' || p.action === 'sign_done_ack' || p.action === 'notify_report' || p.action === 'signimg_get' || p.action === 'signimg_report' || p.action === 'erpq_claim') {
+        p.action === 'sign_claim' || p.action === 'sign_report' || p.action === 'sign_ack' || p.action === 'sign_notify_ack' || p.action === 'sign_done_ack' || p.action === 'notify_report' || p.action === 'signimg_get' || p.action === 'signimg_report' || p.action === 'erpq_claim' || p.action === 'puri_allow') {
       var err = checkSyncKey_(p.key);
       if (err) return json_({ ok: false, error: err });
 
@@ -1516,6 +1647,7 @@ function doGet(e) {
       if (p.action === 'ret_report') return json_(puriReport_(String(p.state || ''), p.msg, 'ret'));
       if (p.action === 'sign_claim') return json_(puriClaim_('sign'));
       if (p.action === 'erpq_claim') return json_(erpqClaim_());
+      if (p.action === 'puri_allow') return json_(puriAllow_(p.kind === 'ret' ? 'ret' : 'receipt'));
       if (p.action === 'sign_ack') return json_(signAck_(p.ts, p.msg));
       if (p.action === 'sign_notify_ack') return json_(signNotifyAck_(p.ids));
       if (p.action === 'sign_done_ack') return json_(signDoneAck_(p.ids));

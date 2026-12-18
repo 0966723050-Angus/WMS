@@ -233,6 +233,37 @@ def kind_arg(argv):
     return kind if kind in PROFILES else None
 
 
+def listed_rows(kind_key):
+    """網站送出的簽核:回傳使用者確認時看到的列;None = 不限制(手動執行)。查不到就丟例外,寧可不建單。"""
+    path = os.environ.get("PURI09_CONFIG") or os.path.join(HERE, "edit_config.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8-sig") as f:
+        cfg = json.load(f)
+    import puri09_queue
+    res = puri09_queue.call(cfg["endpoint"], {"action": "puri_allow", "kind": kind_key, "key": cfg["syncKey"]})
+    if not res.get("ok") or "rows" not in res:
+        raise ValueError(res.get("error") or "中繼服務沒有回傳清單")
+    return res["rows"]
+
+
+def only_listed(rows, listed):
+    """rows 中只留下 listed 裡有的列(同內容的列依筆數計)。"""
+    def key(v, p, c, q, dt, dn):
+        return tuple(norm(x)[:n].strip() for x, n in ((v, 20), (p, 32), (c, 32), (dt, 12), (dn, 24))) + (qty_of(q),)
+    left = {}
+    for r in listed:
+        k = key(r.get("v"), r.get("p"), r.get("c"), r.get("q"), r.get("dt"), r.get("dn"))
+        left[k] = left.get(k, 0) + 1
+    keep = []
+    for r in rows:
+        k = key(r["vendor"], r["po"], r["code"], r["qty"], r.get("doc_type"), r.get("doc_no"))
+        if left.get(k, 0) > 0:
+            left[k] -= 1
+            keep.append(r)
+    return keep
+
+
 def cmd_read(argv):
     kind = kind_arg(argv)
     if not kind:
@@ -251,9 +282,16 @@ def cmd_read(argv):
     if missing:
         return out({"ok": False, "error": "「%s」標題列缺少欄位: %s" % (prof["sheet"], ",".join(missing))}, 1)
     rows = read_rows(ws, cols)
+    try:
+        listed = listed_rows(prof["key"])
+    except Exception as ex:
+        return out({"ok": False, "error": "查不到網站確認的清單,沒有讀取: %s" % str(ex)[:100]}, 1)
+    total = len(rows)
+    if listed is not None:
+        rows = only_listed(rows, listed)
     with open(prof["snapshot"], "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False)
-    return out({"ok": True, "count": len(rows), "rows": rows})
+    return out({"ok": True, "count": len(rows), "rows": rows, "notListed": total - len(rows)})
 
 
 def build_notice(kind, entries, fail_rows):
