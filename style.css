@@ -25,7 +25,7 @@
   --blue: #1d4ed8;
   --purple: #7c3aed;
   --purple-dark: #6d28d9;
-  --topbar-bg: linear-gradient(120deg, #0f766e 0%, #0e6b64 55%, #115e59 100%);
+  --topbar-bg: #0f766e;
   --topbar-text: #ffffff;
   --shadow-sm: 0 1px 2px rgba(16, 32, 29, 0.06);
   --shadow: 0 1px 3px rgba(16, 32, 29, 0.07), 0 2px 8px rgba(16, 32, 29, 0.04);
@@ -72,7 +72,7 @@ a, button, input, select, textarea, label, summary, [role="button"], [tabindex] 
   --blue: #7db4ff;
   --purple: #a78bfa;
   --purple-dark: #c4b5fd;
-  --topbar-bg: linear-gradient(120deg, #0f3d38 0%, #0f4a44 55%, #115e59 100%);
+  --topbar-bg: #0f3d38;
   --topbar-text: #ffffff;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
@@ -102,7 +102,7 @@ a, button, input, select, textarea, label, summary, [role="button"], [tabindex] 
     --blue: #7db4ff;
     --purple: #a78bfa;
     --purple-dark: #c4b5fd;
-    --topbar-bg: linear-gradient(120deg, #0f3d38 0%, #0f4a44 55%, #115e59 100%);
+    --topbar-bg: #0f3d38;
     --topbar-text: #ffffff;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
@@ -1860,3 +1860,137 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
 .storage-sum-list { list-style: none; margin: 0 0 12px; padding: 0; max-height: 45vh; overflow-y: auto; }
 .storage-sum-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(128,128,128,0.3); }
 .storage-sum-list li > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* =========================================================
+   手機介面改版(列表式):專案一覽 / 物料明細 / ERP 入口
+   把「圓角卡片 + 陰影 + 彩色圓底圖示 + 藥丸標籤」改成
+   細分隔線的列表列,用字重與留白分層次。
+   只用範圍限定的選擇器覆寫,不動其他畫面;
+   要還原成卡片樣式,刪掉本區塊即可(以及上方 --topbar-bg 兩行改回漸層)。
+   ========================================================= */
+
+/* 標題列:純色、不用陰影,下方一條細線 */
+.sticky-head { box-shadow: none; border-bottom: 1px solid rgba(0, 0, 0, 0.18); }
+
+/* 狀態:只用文字顏色表示,不加底色、不加圓點(僅限這三個畫面的列表) */
+.project-list .status-pill,
+.material-list .status-pill,
+.order-section-head .status-pill {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+.project-list .status-pill::before,
+.material-list .status-pill::before,
+.order-section-head .status-pill::before { display: none; }
+
+/* ---------- 1. 在線專案一覽:列表列 ---------- */
+.project-list { gap: 0; border-top: 1px solid var(--border-strong); }
+.project-list .project-card,
+.project-list .project-card:hover,
+.project-list .project-card.open {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  transition: none;
+}
+.project-list .project-card-head { min-height: 64px; padding: 12px 2px 12px 0; }
+.project-list .project-card-head::before { content: none; }
+.project-list .project-card-head:hover { background: var(--surface-alt); }
+.project-list .project-code-link { font-size: 17px; font-weight: 800; letter-spacing: 0; }
+.project-list .project-name { font-size: 14px; font-weight: 500; color: var(--text-muted); margin-top: 2px; }
+.project-list .badge-count {
+  background: transparent; border-radius: 0; padding: 0;
+  color: var(--text-muted); font-size: 13.5px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.project-list .chevron,
+.project-list .project-card-head:hover .chevron,
+.project-list .project-card.open .chevron {
+  width: 22px; height: 22px; padding: 2px; border-radius: 0;
+  background: transparent; color: var(--text-muted);
+}
+.project-list .project-card.open .chevron { color: var(--brand); }
+.project-list .project-card.open .project-code-link { color: var(--brand); }
+
+/* 展開後的製令:左側一條品牌色線表示隸屬關係,不再用灰底方框 */
+.project-list .order-list { background: transparent; border-top: 0; margin: 0 0 14px 2px; border-left: 2px solid var(--brand); }
+.project-list .order-row,
+.project-list .order-row:hover {
+  background: transparent; min-height: 0;
+  padding: 12px 2px 12px 14px;
+}
+.project-list .order-row:first-child { border-top: 0; }
+.project-list .order-row .order-link { font-size: 16px; }
+.project-list .order-row .order-product { font-size: 14px; font-weight: 500; color: var(--text-muted); }
+.project-list .order-counts { font-size: 13px; }
+
+/* ---------- 2. 物料明細(手機):列表列 ---------- */
+.material-list { gap: 0; border-top: 1px solid var(--border-strong); }
+.material-list .material-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 12px 2px;
+}
+.material-list .material-code { font-size: 16px; }
+.material-list .material-name { font-weight: 600; }
+.material-list .material-grid { border-top: 0; margin-top: 6px; padding-top: 0; gap: 3px 14px; }
+.material-list .material-grid .k { font-size: 12.5px; }
+.material-list .material-grid .v { font-variant-numeric: tabular-nums; }
+.material-list .material-card-actions { flex-direction: row; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
+
+/* ---------- 3. ERP 入口:單欄清單 ---------- */
+.erp-grid { display: block; border-top: 1px solid var(--border-strong); margin-top: 4px; }
+.erp-grid .erp-tile,
+.erp-grid .erp-tile:hover,
+.erp-grid .erp-tile:active {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  column-gap: 14px; row-gap: 2px;
+  align-items: center; justify-items: start; text-align: left;
+  width: 100%; min-height: 58px; padding: 14px 2px 14px 0;
+  background: transparent;
+  border: 0; border-bottom: 1px solid var(--border);
+  border-radius: 0; box-shadow: none; transform: none;
+}
+.erp-grid a.erp-tile:hover,
+.erp-grid button.erp-tile:not(:disabled):hover { background: var(--surface-alt); }
+.erp-grid .erp-tile-icon,
+.erp-grid .erp-tile:hover .erp-tile-icon,
+.erp-grid .erp-tile-wms .erp-tile-icon {
+  width: 28px; height: 28px; border-radius: 0;
+  background: transparent; color: var(--brand);
+  grid-column: 1; grid-row: 1 / span 3; align-self: start;
+}
+.erp-grid .erp-tile-icon svg { width: 24px; height: 24px; }
+.erp-grid .erp-tile-title { grid-column: 2; font-size: 16.5px; font-weight: 700; letter-spacing: 0; }
+.erp-grid .erp-tile-note { grid-column: 2; text-align: left; }
+.erp-grid #wms-update-note:not(:empty) {
+  background: transparent; padding: 0; border-radius: 0; color: var(--brand); font-weight: 700;
+}
+/* 項目內的查詢鍵:改成文字連結,不用底色按鈕 */
+.erp-grid .erp-tile-actions {
+  grid-column: 2;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 0 8px; margin-top: 0;
+}
+.erp-grid .erp-tile-actions .btn,
+.erp-grid .erp-tile-actions .btn.btn-secondary {
+  background: transparent; border: 0; box-shadow: none; border-radius: 0;
+  color: var(--brand); font-weight: 700; font-size: 14.5px;
+  min-height: 40px; padding: 0; justify-content: flex-start;
+}
+.erp-grid .erp-tile-actions .btn:hover,
+.erp-grid .erp-tile-actions .btn.btn-secondary:hover {
+  background: transparent; color: var(--brand-dark); box-shadow: none;
+  text-decoration: underline; text-underline-offset: 3px;
+}
