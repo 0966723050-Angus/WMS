@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw
 import os
 
-SRC = r"C:\Users\angus.ad\Downloads\logo.png"
+SRC = r"C:\ATK\Project\AI Agent\WMS-Web\icons\atk-logo.png"  # 由 make_logo_vector.py 自 .ai 產生
 OUT_DIR = r"C:\ATK\Project\AI Agent\WMS-Web\icons"
 BRAND = (15, 118, 110, 255)  # #0f766e
 
