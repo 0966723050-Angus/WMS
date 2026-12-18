@@ -1143,8 +1143,7 @@ var SIGNFILE_PURGE_KEY = 'SIGNFILE_LAST_PURGE';
 function signFolder_() {
   var it = DriveApp.getFoldersByName(SIGNFILE_FOLDER);
   if (it.hasNext()) return it.next();
-  var p = DriveApp.getFoldersByName('ATK');
-  var f = (p.hasNext() ? p.next() : DriveApp.getRootFolder()).createFolder(SIGNFILE_FOLDER);
+  var f = DriveApp.getRootFolder().createFolder(SIGNFILE_FOLDER);   // 不可放進「ATK」資料夾(那是別的用途、有共用)
   try { f.setSharing(DriveApp.Access.DOMAIN_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { /* 網域不允許就只有擁有者能開 */ }
   return f;
 }
@@ -1369,8 +1368,7 @@ var LOGI_MAX = 20000;   // 筆數上限,保護單一 JSON 檔不要無限長大
 function logiFile_() {
   var id = props_().getProperty(LOGI_FILE_KEY);
   if (id) { try { return DriveApp.getFileById(id); } catch (e) { /* 檔案被刪了就重建 */ } }
-  var p = DriveApp.getFoldersByName('ATK');
-  var f = (p.hasNext() ? p.next() : DriveApp.getRootFolder()).createFile(LOGI_FILE, '[]', 'application/json');
+  var f = DriveApp.getRootFolder().createFile(LOGI_FILE, '[]', 'application/json');   // 不可放進「ATK」資料夾(那是別的用途、有共用)
   props_().setProperty(LOGI_FILE_KEY, f.getId());
   return f;
 }
