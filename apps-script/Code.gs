@@ -657,7 +657,16 @@ function canEditSign_(rec, email) {
   return isPrimaryAdmin_(email) || normEmail_(rec.by) === normEmail_(email);
 }
 
+// 上傳者姓名 → Email(簽核失敗的列退回網頁時,讓原上傳者仍可修改 / 刪除);對不到就沿用姓名
+function emailByName_(name) {
+  var n = String(name || '').trim();
+  if (!n) return '';
+  var hit = listUsers_().filter(function (u) { return u.name === n || u.email === n; })[0];
+  return hit ? hit.email : n;
+}
+
 // 辨識程式送上來的表單:同一張(程式代碼+單別+單號)再送只更新,不重複
+// f.fail 有值 = 簽核失敗退回網頁(sign_result.py):標上失敗原因讓使用者再按「簽核」,不重發「新增」釘釘通知
 function pushSignForms_(body, by) {
   var forms = Array.isArray(body.forms) ? body.forms : [];
   var all = listSignForms_();
@@ -668,16 +677,20 @@ function pushSignForms_(body, by) {
     var c = cleanSignFields_({ docType: f.docType, docNo: f.docNo, prog: f.prog || 'UNKNOWN', name: f.progName || f.name, vendor: f.vendor });
     if (c.error) { skipped++; return; }
     var old = findSignForm_(all, c.prog, c.docType, c.docNo, '');
-    if (old && !canEditSign_(old, by)) { skipped++; return; }   // 別人的項目不能用重傳截圖覆蓋
-    var rec = old || { id: newId_(), ts: now, n: 0, by: clip_(by, 60) };
+    if (old && !f.fail && !canEditSign_(old, by)) { skipped++; return; }   // 別人的項目不能用重傳截圖覆蓋
+    var rec = old || { id: newId_(), ts: now, n: 0, by: clip_(f.fail && f.byName ? emailByName_(f.byName) : by, 60) };
     rec.name = c.name || rec.name || '';
     rec.prog = c.prog; rec.docType = c.docType; rec.docNo = c.docNo;
     rec.docName = clip_(f.docName, 20); rec.vendor = c.vendor || rec.vendor || ''; rec.src = clip_(f.src, 10);
     rec.conf = f.conf === 'low' ? 'low' : 'high';      // low = 辨識把握度不高,網站會標示請人工核對
     rec.seen = now; rec.n = (rec.n || 0) + 1;
     if (imgRec && !rec.imgUrl) { rec.imgId = imgRec.id; rec.imgUrl = imgRec.url; }   // 這張表單是從哪張截圖辨識出來的
+    if (f.fail) {
+      rec.f = '⚠ 失敗:' + clip_(f.fail, 60);
+      if (!rec.imgUrl && /^https:\/\//.test(String(f.img || ''))) rec.imgUrl = clip_(f.img, 300);
+    }
     props_().setProperty(SIGN_PREFIX + rec.id, JSON.stringify(rec));
-    if (old) updated++; else { added++; all.push(rec); queueSignNotify_(rec); }
+    if (old) updated++; else { added++; all.push(rec); if (!f.fail) queueSignNotify_(rec); }
   });
   all = listSignForms_();
   if (all.length > MAX_SIGN_FORMS) {   // 超過上限:刪掉最舊的

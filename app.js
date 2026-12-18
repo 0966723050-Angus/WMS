@@ -1455,7 +1455,7 @@
       if (f.src) m.push(esc(f.src));
       if (f.ts) m.push(esc(new Date(f.ts).toLocaleString("zh-TW", { hour12: false })));
       var html = m.join(" · ");
-      if (f.f) html += ' <span class="sign-bad">' + esc(f.f) + '</span>';
+      if (f.f) html += ' <span class="sign-bad">' + esc(f.f) + '(可勾選後再按「簽核」重新簽核)</span>';
       else if (f.conf === "low") html += ' <span class="sign-bad">⚠ 辨識把握度不高,請對照 ERP 核對</span>';
       return html;
     }

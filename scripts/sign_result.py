@@ -303,11 +303,28 @@ def cmd_finish(argv):
     except Exception:
         pass
 
+    # 失敗的單退回網站「待簽核表單」(標上失敗原因),使用者可直接勾選再按「簽核」重簽;失敗不影響其他收尾
+    returned = 0
+    if failed:
+        try:
+            import urllib.request
+            cfg = load_cfg()
+            forms = [{"prog": d["程式代碼"], "name": d.get("表單名稱", ""), "docType": d["單別"], "docNo": d["單號"],
+                      "vendor": d.get("廠商", ""), "byName": d.get("上傳者", ""), "img": d.get("圖片連結", ""),
+                      "src": d.get("來源", ""), "fail": d["_reason"]} for d in failed]
+            req = urllib.request.Request(cfg["endpoint"], data=json.dumps({"action": "signforms_push", "key": cfg["syncKey"], "forms": forms}).encode("utf-8"),
+                                         headers={"Content-Type": "text/plain;charset=utf-8"}, method="POST")
+            with urllib.request.urlopen(req, timeout=40) as resp:
+                res = json.loads(resp.read().decode("utf-8"))
+            returned = int(res.get("added", 0)) + int(res.get("updated", 0)) if res.get("ok") else 0
+        except Exception:
+            pass
+
     if sent:   # 通知送出才刪快照;送不出去留著,可以重跑 finish
         os.remove(BATCH)
     return out({"ok": True, "applied": ({"deleted": applied[0], "marked": applied[1]} if applied else None),
                 "total": total, "success": len(done), "failed": len(failed), "unprocessed": len(pending_rows),
-                "dingtalk": sent, "dingtalkError": sent_err, "site": site_ok,
+                "dingtalk": sent, "dingtalkError": sent_err, "site": site_ok, "returnedToWeb": returned,
                 "fax": [dict(r, key=k) for k, r in faxes.items()],
                 "failures": [{"doc": "%s-%s" % (d["單別"], d["單號"]), "prog": d["程式代碼"], "reason": d["_reason"]} for d in failed]})
 
