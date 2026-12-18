@@ -2756,7 +2756,7 @@
     var html = '';
     html += '<div class="breadcrumb"><a href="#/">首頁</a> / 庫存查詢</div>';
     html += '<h1 class="page-title">庫存查詢<span class="sub">材料品號/品名/規格/類別皆可用關鍵字查詢,空格分隔可同時篩選' +
-      (can("edit") ? ';點擊卡片可編輯類別/儲放地點/儲位' : '') + '</span></h1>';
+      (can("edit") ? ';點擊該列可編輯類別/儲放地點/儲位' : '') + '</span></h1>';
     html += '<div class="toolbar storage-toolbar">' +
       '<div class="search-wrap">' +
         '<input type="search" id="storage-search" placeholder="輸入品號、品名、規格或類別,空格分隔多個關鍵字" autocomplete="off" value="' + esc(storageQuery) + '" />' +
