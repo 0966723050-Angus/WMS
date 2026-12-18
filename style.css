@@ -2165,3 +2165,46 @@ select.logi-in { -webkit-appearance: menulist; appearance: auto; }
   .logi-card .logi-act { justify-content: flex-start; gap: 0 20px; margin-top: 2px; }
   .logi-card .logi-act .btn, .logi-card .logi-act .btn.btn-secondary { min-height: 40px; }
 }
+
+/* ---------- 8. 其餘畫面:待簽核、ERP 各查詢頁、廠商清單、登入頁、共用外框 ---------- */
+/* 所有區塊(.sign-card:待簽核 / ERP 查詢 / 廠商清單):不用卡片外框,上方一條細線分段 */
+.sign-card {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  border-top: 1px solid var(--border-strong); padding: 14px 0 6px; margin-top: 14px;
+}
+/* 桌面表格外框、查詢結果外框、空狀態:去圓角與陰影,只留上下細線 */
+.table-wrap, .erpq-wrap {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border);
+}
+.erpq-dtable { border-radius: 0; border-left: 0; border-right: 0; }
+.empty-state { background: transparent; border: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); border-radius: 0; }
+.info-panel { background: transparent; box-shadow: none; border-radius: 0; border: 0; border-left: 2px solid var(--brand); }
+
+/* 登入頁:不用卡片,內容直接置中 */
+.login-card { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; padding: 34px 8px 28px; }
+.login-card::before { content: none; }
+
+@media (max-width: 720px) {
+  .table-wrap, .erpq-wrap { border-bottom: 0; }
+  .erpq-wrap { border-top: 0; }
+  /* ERP 查詢結果(單頭):一筆一列,細分隔線,不用圓角卡片與陰影 */
+  .lbl-table.erpq-table > tbody > tr {
+    background: transparent; border: 0; border-bottom: 1px solid var(--border);
+    border-radius: 0; box-shadow: none; margin-bottom: 0; padding: 12px 2px;
+  }
+  .lbl-table.erpq-table > tbody > tr.erpq-hrow.open { border-color: var(--border); margin-bottom: 0; }
+  /* 「單身 N 項」:改成文字連結,不用整條底色按鈕 */
+  .lbl-table.erpq-table td.erpq-tg,
+  .lbl-table.erpq-table > tbody > tr.erpq-hrow.open td.erpq-tg {
+    background: transparent; color: var(--brand); border-radius: 0; padding: 6px 0;
+  }
+  .lbl-table.erpq-table > tbody > tr.erpq-hrow.open td.erpq-tg { color: var(--brand-dark); }
+  /* 單身:每一項用左側一條品牌色線表示隸屬,不用灰底卡片 */
+  .lbl-table.erpq-table > tbody > tr.erpq-drow { margin: 0 0 12px; }
+  .lbl-table.erpq-dtable tbody tr {
+    background: transparent; border: 0; border-left: 2px solid var(--brand);
+    border-radius: 0; padding: 6px 0 6px 12px; margin: 0 0 6px;
+  }
+  .erpq-dnone { background: transparent; border-radius: 0; padding: 10px 0; }
+}
