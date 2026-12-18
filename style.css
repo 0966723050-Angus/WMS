@@ -155,27 +155,27 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px 9px 16px;
+  gap: 8px;
+  padding: 3px 10px 3px 12px;
   color: var(--topbar-text);
   flex: 1;
   min-width: 0;
 }
 .brand:hover { text-decoration: none; }
 .brand-logo {
-  height: 34px;
+  height: 38px;
   width: auto;
   flex-shrink: 0;
   object-fit: contain;
   background: transparent; /* 與標題列同色(不再用白底) */
   border-radius: 8px;
-  padding: 4px 7px;
+  padding: 0 2px;
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .brand-title {
   font-weight: 700;
-  font-size: 15.5px;
-  letter-spacing: 0.2px;
+  font-size: 17px;
+  letter-spacing: 0;
   white-space: normal;
   word-break: break-word;
 }
@@ -185,15 +185,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 .login-card h1 .cap { color: #d32f2f; }
 
 @media (max-width: 400px) {
-  .brand-title { font-size: 13.5px; }
+  .brand-title { font-size: 16px; }
 }
 
 /* 電腦版(寬螢幕):標題放大並在標題列正中央,Logo 靠左 */
 @media (min-width: 768px) {
-  .brand { position: relative; justify-content: center; padding: 14px 24px; }
-  .brand-logo { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); height: 42px; padding: 5px 9px; }
+  .brand { position: relative; justify-content: center; padding: 8px 24px; }
+  .brand-logo { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); height: 54px; padding: 0 4px; }
   .brand-text { align-items: center; text-align: center; }
-  .brand-title { font-size: 30px; letter-spacing: 0.6px; line-height: 1.2; }
+  .brand-title { font-size: 36px; letter-spacing: 0.6px; line-height: 1.2; }
 }
 
 /* 功能按鈕列:一般為淡色膠囊,所在頁面的按鍵為實心主色 */
