@@ -2136,3 +2136,32 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
 .logi-opt:last-child { border-bottom: 0; }
 .logi-opt:hover, .logi-opt:active { background: var(--brand-soft); }
 select.logi-in { -webkit-appearance: menulist; appearance: auto; }
+
+/* ---------- 7. 物流頁:列表列(範圍限定 .logi-card,不影響其他頁) ---------- */
+/* 區塊:不用卡片外框,用上方一條細線分段 */
+.logi-card {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  border-top: 1px solid var(--border-strong); padding: 14px 0 6px; margin-top: 14px;
+}
+.logi-card .logi-head { border-bottom-color: var(--border-strong); }
+/* 追蹤一覽的操作:編輯 / 結案 / 刪除 改成文字連結 */
+.logi-card .logi-act .btn,
+.logi-card .logi-act .btn.btn-secondary {
+  background: transparent; border: 0; box-shadow: none; border-radius: 0;
+  min-height: 28px; padding: 0; font-size: 14px; font-weight: 700; color: var(--brand);
+}
+.logi-card .logi-act .btn.logi-del { color: var(--warn-text); }
+.logi-card .logi-act .btn:hover,
+.logi-card .logi-act .btn.btn-secondary:hover {
+  background: transparent; box-shadow: none; text-decoration: underline; text-underline-offset: 3px;
+}
+@media (max-width: 760px) {
+  /* 每筆一列:細分隔線,不用圓角邊框 */
+  .logi-card .logi-row {
+    border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+    padding: 12px 2px; margin-bottom: 0;
+  }
+  .logi-card .logi-c[data-label="狀態"] { font-weight: 800; }
+  .logi-card .logi-act { justify-content: flex-start; gap: 0 20px; margin-top: 2px; }
+  .logi-card .logi-act .btn, .logi-card .logi-act .btn.btn-secondary { min-height: 40px; }
+}

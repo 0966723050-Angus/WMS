@@ -4730,7 +4730,7 @@
     app.innerHTML =
       '<div class="breadcrumb"><a href="#/">首頁</a> / 物流</div>' +
       '<h1 class="page-title">物流</h1>' +
-      '<section class="sign-card"><h2 class="sign-h">物流事項建立</h2>' +
+      '<section class="sign-card logi-card"><h2 class="sign-h">物流事項建立</h2>' +
         '<div class="logi-form">' +
           '<label>日期<input type="date" class="logi-in" id="lg-date" /></label>' +
           '<label>專案代號<input type="text" class="logi-in" id="lg-proj" maxlength="40" /></label>' +
@@ -4747,9 +4747,9 @@
           '<button type="button" class="btn btn-sm" id="lg-ok">確認</button>' +
           '<button type="button" class="btn btn-sm btn-secondary" id="lg-cancel" hidden>取消編輯</button></div>' +
       '</section>' +
-      '<section class="sign-card"><h2 class="sign-h">物流事項追蹤一覽表 <span class="sign-count" id="logi-count"></span></h2>' +
+      '<section class="sign-card logi-card"><h2 class="sign-h">物流事項追蹤一覽表 <span class="sign-count" id="logi-count"></span></h2>' +
         '<div class="logi-list" id="logi-open"><div class="empty-state">讀取中…</div></div></section>' +
-      '<section class="sign-card"><h2 class="sign-h">查詢所有運送紀錄</h2>' +
+      '<section class="sign-card logi-card"><h2 class="sign-h">查詢所有運送紀錄</h2>' +
         '<div class="logi-form">' +
           '<label>關鍵字<input type="text" class="logi-in" id="lq-q" placeholder="專案、單號、收件人、品名、料號…" /></label>' +
           '<label>狀態<select class="logi-in" id="lq-st"><option value=""></option><option value="*">全部</option><option>運送中</option><option>已送達</option><option>已刪除</option></select></label>' +
