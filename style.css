@@ -2026,3 +2026,68 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
 .storage-list .edit-chip,
 .storage-list .material-card.editable:hover .edit-chip { color: var(--brand); }
 .storage-list .pending-chip { color: var(--warn-text); }
+
+/* ---------- 5. 權限管理:列表列(範圍限定,不影響其他畫面) ---------- */
+/* 「新增帳號」區:不用卡片外框,上下各一條細線與其他內容分開 */
+.admin-card {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border);
+  padding: 14px 0 16px; margin-bottom: 14px;
+}
+.admin-list { gap: 0; border-top: 1px solid var(--border-strong); }
+.admin-list .material-card.admin-user {
+  background: transparent; border: 0; border-bottom: 1px solid var(--border);
+  border-radius: 0; box-shadow: none; padding: 12px 2px;
+}
+.admin-list .material-code { font-size: 16px; overflow-wrap: anywhere; }
+.admin-list .material-spec { font-size: 14px; }
+.admin-list .status-pill { background: transparent; padding: 0; border-radius: 0; font-size: 13px; font-weight: 800; }
+.admin-list .status-pill::before { display: none; }
+/* 權限標籤:純文字清單,不用圓角邊框 */
+.admin-list .perm-summary { gap: 2px 14px; margin-top: 6px; }
+.admin-list .perm-chip {
+  padding: 0; border: 0; border-radius: 0; background: transparent;
+  font-size: 13px; font-weight: 500; color: var(--text-muted);
+}
+/* 編輯 / 停用 / 刪除:文字連結,不用按鈕底色 */
+.admin-list .admin-actions { gap: 0 18px; margin-top: 6px; }
+.admin-list .admin-actions .btn,
+.admin-list .admin-actions .btn.btn-secondary,
+.admin-list .admin-actions .btn.btn-secondary.btn-danger {
+  background: transparent; border: 0; box-shadow: none; border-radius: 0;
+  min-height: 40px; padding: 0; font-size: 14px; font-weight: 700; color: var(--brand);
+}
+.admin-list .admin-actions .btn.btn-secondary.btn-danger { color: var(--warn-text); }
+.admin-list .admin-actions .btn:hover,
+.admin-list .admin-actions .btn.btn-secondary:hover,
+.admin-list .admin-actions .btn.btn-secondary.btn-danger:hover {
+  background: transparent; box-shadow: none; text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* ---------- 6. 標籤:列表列(範圍限定標籤頁) ---------- */
+/* 區塊:不用卡片外框,用上方一條細線分段 */
+.lbl-dir-card, .lbl-m-card {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  border-top: 1px solid var(--border-strong); padding: 14px 0 6px; margin-top: 14px;
+}
+/* 表格外框:拿掉圓角、陰影、底色,只留上下細線 */
+.lbl-wrap {
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  border-top: 1px solid var(--border-strong); border-bottom: 1px solid var(--border);
+}
+/* 手機版「全選」:純文字加勾選框,不用藥丸外框 */
+.lbl-all-m { border: 0; border-radius: 0; background: transparent; padding: 6px 0; }
+@media (max-width: 720px) {
+  .lbl-wrap { border-bottom: 0; }
+  /* 每筆物料一列:細分隔線,不用圓角卡片與陰影;勾選框靠左 */
+  .lbl-table.lbl-sel tbody tr,
+  .lbl-table.lbl-saved tbody tr,
+  .lbl-table.lp-table tbody tr {
+    background: transparent; border: 0; border-bottom: 1px solid var(--border);
+    border-radius: 0; box-shadow: none; margin-bottom: 0;
+    padding: 12px 2px 12px 38px;
+  }
+  .lbl-table.lbl-sel tbody tr.on { background: color-mix(in srgb, var(--brand-soft) 75%, transparent); }
+  .lbl-table.lbl-sel tbody td.c-chk,
+  .lbl-table.lbl-saved tbody td.c-chk { left: 2px; top: 12px; }
+}
