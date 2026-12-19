@@ -4700,9 +4700,9 @@
     function alive() { return renderLogi.gen === gen && !!document.getElementById("logi-open"); }
     var COLS = ["日期", "專案代號", "物流公司", "物流單號", "收件人", "運送物品", "狀態"];
     function itemsHtml(r) {
-      return (r.items || []).map(function (it) {
-        return '<div>' + esc(it.name) + (it.code ? ' / ' + esc(it.code) : '') + (it.qty ? ' × ' + esc(it.qty) : '') + '</div>';
-      }).join("");
+      return '<div class="logi-items"><b>料號</b><b>物品</b><b>數量</b>' + (r.items || []).map(function (it) {
+        return '<span>' + esc(it.code) + '</span><span>' + esc(it.name) + '</span><span>' + esc(it.qty) + '</span>';
+      }).join("") + '</div>';
     }
     function rowHtml(r, withClose) {
       var vals = [r.date, r.proj, r.carrier, r.trackNo, r.recipient, null, r.status];
