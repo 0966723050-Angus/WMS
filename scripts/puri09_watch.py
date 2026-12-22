@@ -20,6 +20,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)   # -I 模式不會自動加入本檔資料夾
@@ -47,6 +48,7 @@ def main(argv):
 
     failing = 0
     sign_announced = {}   # 通知檔的 ts -> 上次印出的時間
+    last_relay = 0.0
     while True:
         try:
             # 待簽核清單有新的簽核要執行(通知檔由 apply_edits 在寫入 WMS.xlsx 後建立;sign_result.py begin 會刪掉它)
@@ -60,30 +62,36 @@ def main(argv):
                         print("SIGN_APPROVAL_REQUEST count=%s by=%s" % (pend.get("count", "?"), pend.get("by", "")), flush=True)
                 except Exception:
                     pass
-            res = claim(endpoint, key)
-            failing = 0
-            if res.get("ok") and res.get("pending"):
-                by = (res.get("request") or {}).get("by", "")
-                print("PURI09_REQUEST by=%s" % by, flush=True)
-            elif not res.get("ok"):
-                raise RuntimeError(res.get("error") or "中繼回應錯誤")
-            # 退貨單簽核的佇列(舊版中繼沒有這個動作時略過,不算錯誤)
-            try:
-                res2 = claim(endpoint, key, "ret_claim")
-                if res2.get("ok") and res2.get("pending"):
-                    print("RETURN_REQUEST by=%s" % (res2.get("request") or {}).get("by", ""), flush=True)
-            except Exception:
-                pass
-            # ERP 查詢(製令/採購單):直接用 SQL 查 ERP 資料庫並回傳清單(erpq_sql.py),不需要 Claude 介入、不輸出
-            try:
-                erpq_sql.handle_pending(endpoint, key)
-            except Exception:
-                pass
+            if time.time() - last_relay < interval:   # 通知檔是本機檔案,每秒看一次;中繼請求(Apps Script,約 2 秒/次)仍維持 interval 秒一次
+                time.sleep(1)
+                continue
+            last_relay = time.time()
+            # 三個中繼請求同時送出(原本依序 3 次往返,Apps Script 每次約 1~2 秒);取走請求的語意不變
+            with ThreadPoolExecutor(max_workers=3) as ex3:
+                f1 = ex3.submit(claim, endpoint, key)
+                f2 = ex3.submit(claim, endpoint, key, "ret_claim")
+                f3 = ex3.submit(erpq_sql.handle_pending, endpoint, key)
+                res = f1.result()
+                failing = 0
+                if res.get("ok") and res.get("pending"):
+                    print("PURI09_REQUEST by=%s" % (res.get("request") or {}).get("by", ""), flush=True)
+                elif not res.get("ok"):
+                    raise RuntimeError(res.get("error") or "中繼回應錯誤")
+                try:   # 舊版中繼沒有退貨動作時略過,不算錯誤
+                    res2 = f2.result()
+                    if res2.get("ok") and res2.get("pending"):
+                        print("RETURN_REQUEST by=%s" % (res2.get("request") or {}).get("by", ""), flush=True)
+                except Exception:
+                    pass
+                try:
+                    f3.result()
+                except Exception:
+                    pass
         except Exception as ex:
             failing += 1
             if failing == 3:  # 連續失敗 3 次才提醒一次,之後靜默直到恢復
                 print("PURI09_WATCH_ERROR %s" % str(ex)[:120], flush=True)
-        time.sleep(interval)
+        time.sleep(1)
 
 
 if __name__ == "__main__":

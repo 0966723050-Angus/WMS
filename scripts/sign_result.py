@@ -95,26 +95,25 @@ def cmd_status(argv):
 def cmd_begin(argv):
     if locked():
         return out({"ok": False, "error": "WMS.xlsx 正被 Excel 開啟,請先關閉"}, 3)
-    wb = openpyxl.load_workbook(MASTER)
-    if ss.SHEET not in wb.sheetnames:
+    rows = ss.read_rows_ro(MASTER)   # 唯讀載入 0.03 秒(整本載入 5 秒)
+    if rows is None:
         return out({"ok": True, "count": 0, "message": "沒有「待簽核清單」工作表"})
-    ws = wb[ss.SHEET]
-    rows = read_rows(ws)
     if not rows:
         if os.path.exists(PENDING):
             os.remove(PENDING)
         return out({"ok": True, "count": 0, "message": "無待簽核項目"})
-    items = [{k: v for k, v in d.items() if k != "_row"} for d in rows]
+    items = [dict(d) for d in rows]
     with open(BATCH, "w", encoding="utf-8") as f:
         json.dump({"startedAt": int(time.time() * 1000), "items": items}, f, ensure_ascii=False)
     # 清掉舊的「狀態」,這一輪簽核後狀態有字就代表這一輪失敗
-    cleared = 0
-    for d in rows:
-        c = ws.cell(d["_row"], COL["狀態"])
-        if c.value not in (None, ""):
-            c.value = None
-            cleared += 1
-    if cleared:
+    cleared = sum(1 for d in rows if d["狀態"])
+    if cleared and ss.fast_patch(MASTER, clear_status=True) is None:
+        wb = openpyxl.load_workbook(MASTER)
+        ws = wb[ss.SHEET]
+        for d in read_rows(ws):
+            c = ws.cell(d["_row"], COL["狀態"])
+            if c.value not in (None, ""):
+                c.value = None
         tmp = MASTER + ".signtmp"
         wb.save(tmp)
         os.replace(tmp, MASTER)
@@ -142,16 +141,21 @@ def fax_done(done, cfg):
     if not cfg.get("poFaxEnabled"):
         return res
     import subprocess
-    for it in done:
-        if str(it.get("程式代碼") or "").upper() not in FAX_PROGS:
-            continue
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one_fax(it):
         try:
             p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "po_fax.py"), "send", it["單別"], it["單號"]],
                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
             last = [x for x in (p.stdout or "").splitlines() if x.strip().startswith("{")]
-            r = json.loads(last[-1]) if last else {"ok": False, "error": (p.stderr or "沒有輸出").strip()[-200:]}
+            return json.loads(last[-1]) if last else {"ok": False, "error": (p.stderr or "沒有輸出").strip()[-200:]}
         except Exception as ex:
-            r = {"ok": False, "error": str(ex)}
+            return {"ok": False, "error": str(ex)}
+
+    todo = [it for it in done if str(it.get("程式代碼") or "").upper() in FAX_PROGS]
+    with ThreadPoolExecutor(max_workers=3) as ex3:   # 每張約 3 秒(啟動+SQL+畫圖+送機),原本一張接一張
+        results = list(ex3.map(one_fax, todo))
+    for it, r in zip(todo, results):
         if r.get("skipped"):   # 設定為不傳真的廠商(po_fax.NO_FAX_VENDORS,例如台南零用金):釘釘不加傳真那一行
             continue
         res[key_of(it)] = r
@@ -208,10 +212,17 @@ def apply_results(done, fail):
     import shutil
     os.makedirs(os.path.join(WORK, "backup"), exist_ok=True)
     shutil.copy2(MASTER, os.path.join(WORK, "backup", "WMS_erpapproval_%s.xlsx" % datetime.datetime.now().strftime("%Y%m%d_%H%M%S")))
-    wb = openpyxl.load_workbook(MASTER)
-    ws = wb[ss.SHEET]
     done_keys = {"%s|%s|%s" % (a, b, c) for a, b, c, _ in done}
     fail_map = {"%s|%s|%s" % (a, b, c): r for a, b, c, r in fail}
+    fast = ss.fast_patch(MASTER, done_keys, {k: "⚠ 失敗:" + (v or "原因不明") for k, v in fail_map.items()})
+    if fast is not None:   # 只改那一張小表,省下整本載入+存檔約 11 秒
+        try:
+            shutil.copy2(MASTER, DRIVE)
+        except Exception:
+            pass
+        return fast
+    wb = openpyxl.load_workbook(MASTER)
+    ws = wb[ss.SHEET]
     gone = marked = 0
     for r in range(ws.max_row, 1, -1):   # 由下往上,避免刪列後列號位移
         d = {h: _cell(ws, r, h) for h in ("程式代碼", "單別", "單號")}
@@ -273,39 +284,23 @@ def cmd_finish(argv):
             else:
                 pending_rows.append(it)
     total = len(items)
-    try:
-        faxes = fax_done(done, load_cfg())
-    except Exception as ex:
-        faxes = {key_of(d): {"ok": False, "error": str(ex)} for d in done if str(d.get("程式代碼") or "").upper() in FAX_PROGS}
-    text = build_report(done, failed, pending_rows, total, faxes)
 
-    sent = False
-    sent_err = ""
-    try:
-        cfg = load_cfg()
-        ok, why = dn.send_text(cfg, text)
-        sent, sent_err = ok, why
-    except Exception as ex:
-        sent_err = str(ex)
-
-    # 回報給網站的簽核狀態(網站「待簽核表單」頁的提示文字)
-    site_ok = False
-    try:
-        import urllib.parse
-        import urllib.request
-        cfg = load_cfg()
-        bad = len(failed) + len(pending_rows)
-        msg = "共 %d 張:成功 %d、失敗 %d" % (total, len(done), bad)
-        q = {"action": "sign_report", "key": cfg["syncKey"], "state": "done" if not bad else "error", "msg": msg}
-        url = cfg["endpoint"] + ("&" if "?" in cfg["endpoint"] else "?") + urllib.parse.urlencode(q)
-        with urllib.request.urlopen(url, timeout=30) as resp:
-            site_ok = bool(json.loads(resp.read().decode("utf-8")).get("ok"))
-    except Exception:
-        pass
+    def report_site():   # 回報給網站的簽核狀態(網站「待簽核表單」頁的提示文字);與傳真互不相干,同時進行
+        try:
+            import urllib.parse
+            import urllib.request
+            cfg = load_cfg()
+            bad = len(failed) + len(pending_rows)
+            msg = "共 %d 張:成功 %d、失敗 %d" % (total, len(done), bad)
+            q = {"action": "sign_report", "key": cfg["syncKey"], "state": "done" if not bad else "error", "msg": msg}
+            url = cfg["endpoint"] + ("&" if "?" in cfg["endpoint"] else "?") + urllib.parse.urlencode(q)
+            with urllib.request.urlopen(url, timeout=30) as resp:
+                return bool(json.loads(resp.read().decode("utf-8")).get("ok"))
+        except Exception:
+            return False
 
     # 失敗的單退回網站「待簽核表單」(標上失敗原因),使用者可直接勾選再按「簽核」重簽;失敗不影響其他收尾
-    returned = 0
-    if failed:
+    def push_failed():
         try:
             import urllib.request
             cfg = load_cfg()
@@ -316,9 +311,30 @@ def cmd_finish(argv):
                                          headers={"Content-Type": "text/plain;charset=utf-8"}, method="POST")
             with urllib.request.urlopen(req, timeout=40) as resp:
                 res = json.loads(resp.read().decode("utf-8"))
-            returned = int(res.get("added", 0)) + int(res.get("updated", 0)) if res.get("ok") else 0
+            return int(res.get("added", 0)) + int(res.get("updated", 0)) if res.get("ok") else 0
         except Exception:
-            pass
+            return 0
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as site_ex:
+        site_f = site_ex.submit(report_site)
+        push_f = site_ex.submit(push_failed) if failed else None
+        try:
+            faxes = fax_done(done, load_cfg())
+        except Exception as ex:
+            faxes = {key_of(d): {"ok": False, "error": str(ex)} for d in done if str(d.get("程式代碼") or "").upper() in FAX_PROGS}
+        text = build_report(done, failed, pending_rows, total, faxes)
+
+        sent = False
+        sent_err = ""
+        try:
+            cfg = load_cfg()
+            ok, why = dn.send_text(cfg, text)
+            sent, sent_err = ok, why
+        except Exception as ex:
+            sent_err = str(ex)
+        site_ok = site_f.result()
+        returned = push_f.result() if push_f else 0
 
     if sent:   # 通知送出才刪快照;送不出去留著,可以重跑 finish
         os.remove(BATCH)

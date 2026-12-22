@@ -580,10 +580,21 @@ SIGN_VIEW_TITLE = {"poq": "採購單", "pochg": "採購變更單", "prq": "請�
                    "cochg": "訂單變更單", "slq": "銷貨單", "srq": "銷退單", "ivi": "庫存領料單", "ivz": "零元入庫單", "ivs": "報廢單"}
 
 
-def _sign_view(cond):
+def _sign_view(cond, cn=None):
     """cond.docs = ["程式|單別|單號", ...](最多 20 張)→ 每張單的單頭(cols/row)與單身(dcols/lines);變更單每個版次各一筆。"""
     docs = [str(d) for d in ((cond or {}).get("docs") or [])][:20]
     out = []
+    if ERP_SQL_DIR not in sys.path:
+        sys.path.insert(0, ERP_SQL_DIR)
+    import erp_sql
+    cn = erp_sql.connect()   # 20 張單共用一條連線(原本每張各連一次,約 0.3 秒 × 張數)
+    try:
+        return _sign_view_docs(docs, out, cn)
+    finally:
+        cn.close()
+
+
+def _sign_view_docs(docs, out, cn):
     for d in docs:
         parts = [x.strip() for x in d.split("|")]
         if len(parts) != 3:
@@ -598,7 +609,7 @@ def _sign_view(cond):
         if "type" in KINDS[kind]["cond"]:
             c.update(type=dt, op_type="=")
         try:
-            res = run_query(kind, c)
+            res = run_query(kind, c, cn)
         except Exception as ex:
             out.append({"doc": label, "prog": prog, "title": SIGN_VIEW_TITLE.get(kind, prog), "error": "查詢失敗:%s" % str(ex)[:120]})
             continue
@@ -660,7 +671,7 @@ def _sign_check(cond):
     return {"cols": [], "rows": [], "dcols": [], "details": [], "docs": out, "msg": ""}
 
 
-def run_query(kind, cond):
+def run_query(kind, cond, cn=None):
     if kind == "ivh":
         return _inv_history(cond)
     if kind == "lbr":
@@ -681,7 +692,9 @@ def run_query(kind, cond):
         sys.path.insert(0, ERP_SQL_DIR)
     import erp_sql
     K = KINDS[kind]
-    cn = erp_sql.connect()
+    own = cn is None
+    if own:
+        cn = erp_sql.connect()
     try:
         cur = cn.cursor()
         cur.execute(sql, params)
@@ -689,7 +702,8 @@ def run_query(kind, cond):
         keys = [tuple((v or "").strip() for v in K["key"](r)) for r in raw[:MAX_ROWS]]
         lines = _load_details(cur, K["detail"], keys)
     finally:
-        cn.close()
+        if own:
+            cn.close()
     rows = [_texts(K["row"](r)) for r in raw[:MAX_ROWS]]
     msgs = []
     if len(raw) > MAX_ROWS:
