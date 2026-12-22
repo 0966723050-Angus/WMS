@@ -2163,6 +2163,13 @@ select.logi-in { -webkit-appearance: menulist; appearance: auto; }
   .logi-card .logi-row > .logi-c:not(.logi-act) { text-align: center; }
   .logi-card .logi-row > .logi-c:nth-child(6) { padding-right: 28px; }
   .logi-card .logi-items > * { text-align: center; }
+  /* 值對齊:料號/物品/數量小標佔一行(20px),其他欄位上緣補同高,首列值落在同一水平線 */
+  .logi-card .logi-row:not(.logi-head) { align-items: start; line-height: 20px; }
+  .logi-card .logi-row:not(.logi-head) > .logi-c:not(.logi-act) { padding-top: 20px; }
+  .logi-card .logi-row:not(.logi-head) > .logi-c:nth-child(6) { padding-top: 0; }
+  .logi-card .logi-row:not(.logi-head) > .logi-act { align-self: center; }
+  .logi-card .logi-items { row-gap: 0; }
+  .logi-card .logi-items b { line-height: 20px; }
 }
 /* 值用藍色(標題、操作連結不變;已結案列維持灰色) */
 .logi-card .logi-row:not(.logi-head):not(.is-done) > .logi-c:not(.logi-act),
