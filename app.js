@@ -4262,9 +4262,8 @@
       return [sn].concat(LABEL_COLS.map(function (c) { return r[c.k] === null || r[c.k] === undefined ? "" : r[c.k]; }));
     }));
     var ws = XLSX.utils.aoa_to_sheet(aoa);   // 字串欄位(製令單號等)保持文字,不會變成數字
-    // 空白欄位不要寫成「空字串」儲存格(共用字串表裡的空 <si>),改成真正的空白格,和 Excel 自己存檔的結果一致;
-    // 手動設置常有好幾欄是空的,有些電腦的 BarTender / Excel 驅動讀不了整欄都是空字串的檔案
-    Object.keys(ws).forEach(function (a) { if (a[0] !== "!" && ws[a].v === "") delete ws[a]; });
+    // 空白欄位寫成一個空格:實測有些電腦的 BarTender 讀到空白(空字串或沒有儲存格)就失敗,補上內容才能列印;空格印出來看不到
+    Object.keys(ws).forEach(function (a) { if (a[0] !== "!" && ws[a].v === "") { ws[a].v = " "; ws[a].w = " "; } });
     ws["!cols"] = [{ wch: 12 }].concat(LABEL_COLS.map(function (c) { return { wch: c.w }; }));
     var wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "單頭資料");
