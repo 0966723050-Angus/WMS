@@ -2164,6 +2164,9 @@ select.logi-in { -webkit-appearance: menulist; appearance: auto; }
   .logi-card .logi-row > .logi-c:nth-child(6) { padding-right: 28px; }
   .logi-card .logi-items > * { text-align: center; }
 }
+/* 值用藍色(標題、操作連結不變;已結案列維持灰色) */
+.logi-card .logi-row:not(.logi-head):not(.is-done) > .logi-c:not(.logi-act),
+.logi-card .logi-row:not(.is-done) .logi-items > span { color: var(--blue); }
 @media (max-width: 760px) {
   /* 每筆一列:細分隔線,不用圓角邊框 */
   .logi-card .logi-row {
