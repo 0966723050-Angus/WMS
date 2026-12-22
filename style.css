@@ -2158,6 +2158,12 @@ select.logi-in { -webkit-appearance: menulist; appearance: auto; }
 .logi-card .logi-act .btn.btn-secondary:hover {
   background: transparent; box-shadow: none; text-decoration: underline; text-underline-offset: 3px;
 }
+/* 桌面:欄位值與標題置中;運送物品三欄也置中,整欄右側留白讓數量離狀態遠一點 */
+@media (min-width: 761px) {
+  .logi-card .logi-row > .logi-c:not(.logi-act) { text-align: center; }
+  .logi-card .logi-row > .logi-c:nth-child(6) { padding-right: 28px; }
+  .logi-card .logi-items > * { text-align: center; }
+}
 @media (max-width: 760px) {
   /* 每筆一列:細分隔線,不用圓角邊框 */
   .logi-card .logi-row {
