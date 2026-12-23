@@ -230,12 +230,16 @@
   function api(action, payload) {
     var body = JSON.stringify(Object.assign({ action: action, session: session && session.session }, payload || {}));
     function once() {
-      return fetch(editEndpoint(), { method: "POST", body: body })
+      var opts = { method: "POST", body: body };
+      // 查詢輪詢:連線掛住(手機切 App、換網路)要放棄,否則永遠停在「查詢中」
+      if (/^erpq_/.test(action) && window.AbortSignal && AbortSignal.timeout) opts.signal = AbortSignal.timeout(30000);
+      return fetch(editEndpoint(), opts)
         .then(function (res) { return res.json(); });
     }
     return once()
       .catch(function (err) {
-        if (err instanceof TypeError) throw err; // 網路問題不重試
+        // 網路問題不重試;逾時也不重試(伺服器可能已收到,重送會變成重複送出)
+        if (err instanceof TypeError || err.name === "TimeoutError" || err.name === "AbortError") throw err;
         return once();
       })
       .catch(function (err) {
@@ -2486,7 +2490,13 @@
       clearTimeout(timer);
       if (!alive()) return;
       api("erpq_get", id ? { id: id } : { kind: kind }).then(function (res) {
-        if (!alive() || !res.ok) return;
+        if (!alive()) return;
+        if (!res.ok) {   // 後端暫時出錯:顯示原因並繼續問,不能就此停住
+          msg(res.error || "讀取查詢結果失敗,稍後再試", true);
+          timer = setTimeout(function () { poll(id); }, 8000);
+          return;
+        }
+        msg("");
         var r = res.request;
         // 剛進入頁面:之前查完的結果不再顯示(離開頁面就清除);只有還在查詢中的才接著顯示
         if (!id && r && r.state !== "queued" && r.state !== "running") r = null;
