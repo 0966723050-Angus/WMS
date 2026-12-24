@@ -896,6 +896,7 @@ var ERPQ_GZ_CHUNK = 90000;             // 新格式:gzip+base64 存在 CacheServ
 var ERPQ_CACHE_S = 6 * 3600;           // 結果保存 6 小時(CacheService 上限)
 var ERPQ_MAX_CHARS = 1500000;          // 單次結果上限(含單身;太大就截斷列數)
 var ERPQ_STALE_MS = 30 * 60 * 1000;    // 執行中超過 30 分鐘沒回報就當失敗
+var ERPQ_BUSY_MS = 6 * 60 * 1000;      // 同一人同類查詢擋重送的時間(網頁最少等 5 分鐘就放棄,不能鎖到 30 分鐘)
 
 function erpqQueue_() { return readJson_(ERPQ_QUEUE_KEY) || []; }
 function erpqSave_(q) { props_().setProperty(ERPQ_QUEUE_KEY, JSON.stringify(q)); }
@@ -949,7 +950,7 @@ function erpqRequest_(body, me) {
   // 庫存狀態:有「cost」權限的帳號才附庫存成本、最近進價(旗標由這裡依權限加上,網頁送的 cost 不採用)
   if ((kind === 'ivq' || kind === 'ivh') && me.perms.cost) cond.cost = '1';
   var q = erpqQueue_();
-  var busy = q.filter(function (r) { return r.by === me.email && r.kind === kind && (r.state === 'queued' || r.state === 'running') && Date.now() - r.ts < ERPQ_STALE_MS; });
+  var busy = q.filter(function (r) { return r.by === me.email && r.kind === kind && (r.state === 'queued' || r.state === 'running') && Date.now() - r.ts < ERPQ_BUSY_MS; });
   if (busy.length) return { ok: false, error: '上一筆查詢還在執行中,請稍候' };
   var rec = { id: Utilities.getUuid().replace(/-/g, '').slice(0, 12), kind: kind, cond: cond, by: me.email, ts: Date.now(), state: 'queued', msg: '', parts: 0, n: 0 };
   q.push(rec);
