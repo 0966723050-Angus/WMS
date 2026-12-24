@@ -795,10 +795,19 @@ def handle_pending(endpoint, key, limit=10):
     """取走並處理所有等待中的查詢,回傳處理筆數。"""
     n = 0
     while n < limit:
-        res = _claim(endpoint, key)
-        if not (res.get("ok") and res.get("pending")):
-            break
-        answer(endpoint, key, res.get("request") or {})
+        rq = None
+        try:   # 監看程式會吞掉例外,失敗要在這裡留紀錄,不然網頁只看到「公司電腦沒有回應」
+            res = _claim(endpoint, key)
+            if not (res.get("ok") and res.get("pending")):
+                if not res.get("ok"):
+                    _log("取查詢失敗:中繼回應 %s" % res.get("error"))
+                break
+            rq = res.get("request") or {}
+            answer(endpoint, key, rq)
+        except Exception as ex:
+            what = "取查詢失敗" if rq is None else "id=%s kind=%s 回傳網站失敗" % (rq.get("id", ""), rq.get("kind", ""))
+            _log("%s:%s: %s" % (what, type(ex).__name__, str(ex)[:200]))
+            raise
         n += 1
     return n
 
