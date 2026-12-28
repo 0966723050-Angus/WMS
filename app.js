@@ -3588,13 +3588,16 @@
       return loadJsQr().then(function () {
         var canvas = document.createElement("canvas");
         var ctx = canvas.getContext("2d", { willReadFrequently: true });
+        var zoom = false;
         return function (video) {
           var vw = video.videoWidth, vh = video.videoHeight;
           if (!vw || !vh) return Promise.resolve(null);
-          var scale = Math.min(1, 720 / Math.max(vw, vh));
-          canvas.width = Math.round(vw * scale);
-          canvas.height = Math.round(vh * scale);
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          zoom = !zoom;   // 整張與中央放大輪流辨識:小張的 QR 整張縮圖後讀不到
+          var sw = zoom ? Math.min(vw, vh) * 0.6 : vw, sh = zoom ? sw : vh;
+          var scale = Math.min(1, 720 / Math.max(sw, sh));
+          canvas.width = Math.round(sw * scale);
+          canvas.height = Math.round(sh * scale);
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, canvas.width, canvas.height);
           var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
           var res = window.jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
           return Promise.resolve(res ? res.data : null);
