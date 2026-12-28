@@ -693,6 +693,71 @@
     box.innerHTML = html;
   }
 
+  // 專案清單(首頁與集貨頁共用):點專案展開製令;pick=true 時製令連到集貨明細
+  function fillProjectList(list, projects, pick) {
+    projects.forEach(function (p) {
+      var card = el(
+        '<div class="project-card">' +
+          '<div class="project-card-head" role="button" tabindex="0" aria-expanded="false">' +
+            '<div class="project-card-main">' +
+              (pick ? '<span class="project-code-link">' + esc(p.code) + '</span>'
+                    : '<a class="project-code-link" href="#/project/' + encodeURIComponent(p.code) + '">' + esc(p.code) + '</a>') +
+              '<span class="project-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
+            '</div>' +
+            '<div class="project-meta">' +
+              '<span class="badge-count">' + p.orders.length + ' 筆製令</span>' +
+              '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>' +
+            '</div>' +
+          '</div>' +
+          '<div class="order-list"></div>' +
+        '</div>'
+      );
+
+      var head = card.querySelector(".project-card-head");
+      var codeLink = card.querySelector(".project-code-link");
+      var orderList = card.querySelector(".order-list");
+
+      // prevent the collapse toggle from firing when the code link itself is clicked
+      if (!pick) codeLink.addEventListener("click", function (e) { e.stopPropagation(); });
+
+      function toggleCard() {
+        var isOpen = card.classList.contains("open");
+        if (!isOpen && !orderList.dataset.filled) {
+          orderList.innerHTML = p.orders.map(function (o) {
+            var c = arrivalCounts(o.orderNo);
+            return (
+              '<div class="order-row">' +
+                '<div class="order-main">' +
+                  '<a class="order-link" href="#/' + (pick ? "pick" : "order") + '/' + encodeURIComponent(o.orderNo) + '">' + esc(o.orderNo) + '</a>' +
+                  '<span class="order-product" title="' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '">' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '</span>' +
+                  // 備註:WMS.xlsx「在線製令一覽表」H 欄,放在產品品號下一行、黃底(空白就不顯示)
+                  (o.note ? '<div class="order-note-line"><span class="order-note" title="備註:' + esc(o.note) + '">' + esc(o.note) + '</span></div>' : '') +
+                  '<span class="order-counts"><span class="cnt-ok">已到料:' + c.arrived + '項</span>' +
+                    '<span class="cnt-pending">未到料:' + c.pending + '項</span></span>' +
+                  orderQtyHtml(o) +
+                '</div>' +
+                '<div class="order-right"><span class="status-pill ' + statusPillClass(o.status) + '">' + esc(o.status || "-") + '</span></div>' +
+              '</div>'
+            );
+          }).join("");
+          orderList.dataset.filled = "1";
+        }
+        card.classList.toggle("open");
+        head.setAttribute("aria-expanded", card.classList.contains("open") ? "true" : "false");
+        if (pick) pickCode = isOpen ? "" : p.code;
+      }
+      head.addEventListener("click", toggleCard);
+      // 鍵盤:焦點在標題列本身(不是裡面的專案代號連結)時,Enter / 空白鍵展開收合
+      head.addEventListener("keydown", function (e) {
+        if (e.target !== head) return;
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCard(); }
+      });
+
+      list.appendChild(card);
+      if (pick && p.code === pickCode) toggleCard();
+    });
+  }
+
   function renderHome(app) {
     var projects = state.data.projects;
     var totalOrders = projects.reduce(function (s, p) { return s + p.orders.length; }, 0);
@@ -727,65 +792,7 @@
       homeInput.focus();
     });
 
-    var list = document.getElementById("project-list");
-    projects.forEach(function (p) {
-      var card = el(
-        '<div class="project-card">' +
-          '<div class="project-card-head" role="button" tabindex="0" aria-expanded="false">' +
-            '<div class="project-card-main">' +
-              '<a class="project-code-link" href="#/project/' + encodeURIComponent(p.code) + '">' + esc(p.code) + '</a>' +
-              '<span class="project-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
-            '</div>' +
-            '<div class="project-meta">' +
-              '<span class="badge-count">' + p.orders.length + ' 筆製令</span>' +
-              '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg>' +
-            '</div>' +
-          '</div>' +
-          '<div class="order-list"></div>' +
-        '</div>'
-      );
-
-      var head = card.querySelector(".project-card-head");
-      var codeLink = card.querySelector(".project-code-link");
-      var orderList = card.querySelector(".order-list");
-
-      // prevent the collapse toggle from firing when the code link itself is clicked
-      codeLink.addEventListener("click", function (e) { e.stopPropagation(); });
-
-      function toggleCard() {
-        var isOpen = card.classList.contains("open");
-        if (!isOpen && !orderList.dataset.filled) {
-          orderList.innerHTML = p.orders.map(function (o) {
-            var c = arrivalCounts(o.orderNo);
-            return (
-              '<div class="order-row">' +
-                '<div class="order-main">' +
-                  '<a class="order-link" href="#/order/' + encodeURIComponent(o.orderNo) + '">' + esc(o.orderNo) + '</a>' +
-                  '<span class="order-product" title="' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '">' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '</span>' +
-                  // 備註:WMS.xlsx「在線製令一覽表」H 欄,放在產品品號下一行、黃底(空白就不顯示)
-                  (o.note ? '<div class="order-note-line"><span class="order-note" title="備註:' + esc(o.note) + '">' + esc(o.note) + '</span></div>' : '') +
-                  '<span class="order-counts"><span class="cnt-ok">已到料:' + c.arrived + '項</span>' +
-                    '<span class="cnt-pending">未到料:' + c.pending + '項</span></span>' +
-                  orderQtyHtml(o) +
-                '</div>' +
-                '<div class="order-right"><span class="status-pill ' + statusPillClass(o.status) + '">' + esc(o.status || "-") + '</span></div>' +
-              '</div>'
-            );
-          }).join("");
-          orderList.dataset.filled = "1";
-        }
-        card.classList.toggle("open");
-        head.setAttribute("aria-expanded", card.classList.contains("open") ? "true" : "false");
-      }
-      head.addEventListener("click", toggleCard);
-      // 鍵盤:焦點在標題列本身(不是裡面的專案代號連結)時,Enter / 空白鍵展開收合
-      head.addEventListener("keydown", function (e) {
-        if (e.target !== head) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCard(); }
-      });
-
-      list.appendChild(card);
-    });
+    fillProjectList(document.getElementById("project-list"), projects);
 
     renderHomeResults(); // 回到首頁時若還有搜尋關鍵字,直接顯示結果
   }
@@ -5047,17 +5054,12 @@
 
   function renderPick(app, orderNo) {
     if (orderNo) { renderPickDetail(app, orderNo); return; }
-    var p = pickProject();
+    var projects = state.data.projects || [];
+    var totalOrders = projects.reduce(function (s, p) { return s + p.orders.length; }, 0);
     app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / 集貨</div>' +
-      '<h1 class="page-title">集貨' + (p ? '<span class="sub">共 ' + p.orders.length + ' 筆製令</span>' : '') + '</h1>' +
-      pickSelectHtml() +
-      (p ? '<div class="pick-grid">' + p.orders.map(function (o) {
-        return '<a class="pick-card" href="#/pick/' + encodeURIComponent(o.orderNo) + '">' +
-          '<div class="pick-no">' + esc(o.orderNo) + '</div>' +
-          '<div>' + esc(o.productCode) + '</div>' +
-          '<div>' + esc(o.productName) + '</div></a>';
-      }).join("") + '</div>' : '<div class="empty-state">選擇專案後,列出每張製令</div>');
-    bindPickSelect(function () { renderPick(app); });
+      '<h1 class="page-title">集貨<span class="sub">共 ' + projects.length + ' 個專案 / ' + totalOrders + ' 筆製令</span></h1>' +
+      '<div class="project-list" id="project-list"></div>';
+    fillProjectList(document.getElementById("project-list"), projects, true);
   }
 
   // 依製令單號找在線製令,回傳 { project, order } 或 null

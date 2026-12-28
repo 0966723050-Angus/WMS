@@ -787,8 +787,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 .pick-card { padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); text-align: center; overflow-wrap: anywhere; break-inside: avoid; }
 .pick-qr { width: 100%; max-width: 180px; height: auto; }
 .pick-no { font-weight: 800; }
-a.pick-card { display: block; color: var(--text); text-decoration: none; }
-a.pick-card:hover { border-color: var(--brand); box-shadow: var(--shadow-hover); text-decoration: none; }
 .pick-detail input, .pick-detail select { width: 100%; min-width: 0; }
 .pick-detail input[type="search"] { height: 38px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 16px; }
 .pick-detail .pickd-qty { max-width: 110px; }
