@@ -5049,11 +5049,11 @@
 
   // 集貨標籤 Excel:QR code 由 BarTender 用「製令單別-單號」欄產生;不領流水號
   var PICK_FILE = "export-集貨.xlsx";
-  function pickWorkbook(orders) {
-    var ws = XLSX.utils.aoa_to_sheet([["製令單別-單號", "產品品號", "品名"]].concat(orders.map(function (o) {
-      return [o.orderNo, o.productCode, o.productName].map(function (v) { return v ? String(v) : " "; });   // 空白補一格,理由同 labelWorkbook
+  function pickWorkbook(orders, p) {
+    var ws = XLSX.utils.aoa_to_sheet([["專案代號", "專案名稱", "製令單別-單號", "產品品號", "品名"]].concat(orders.map(function (o) {
+      return [p.code, p.name, o.orderNo, o.productCode, o.productName].map(function (v) { return v ? String(v) : " "; });   // 空白補一格,理由同 labelWorkbook
     })));
-    ws["!cols"] = [{ wch: 20 }, { wch: 18 }, { wch: 36 }];
+    ws["!cols"] = [{ wch: 14 }, { wch: 24 }, { wch: 20 }, { wch: 18 }, { wch: 36 }];
     var wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "單頭資料");
     return wb;
@@ -5073,7 +5073,7 @@
     bindPickSelect(function () { renderLabelCollect(app); });
     var dl = document.getElementById("pick-dl");
     if (dl) dl.addEventListener("click", function () {
-      saveLabelExcel(p.orders, PICK_FILE, null, null, pickWorkbook);
+      saveLabelExcel(p.orders, PICK_FILE, null, null, function (rows) { return pickWorkbook(rows, p); });
     });
   }
 
