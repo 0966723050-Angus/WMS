@@ -3642,15 +3642,17 @@
     s.lastRaw = raw; s.lastSeen = now;
     if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) { /* 略過 */ } }
 
-    var orderNo = String(raw).trim();
-    if (findPickOrder(orderNo)) {   // 集貨的製令 QR code:直接開集貨明細
-      closeScanner();
-      location.hash = "#/pick/" + encodeURIComponent(orderNo);
+    var q = parseScanText(raw);
+    if (!q) {
+      var orderNo = pickOrderIn(raw);   // 集貨的製令 QR code:直接開集貨明細
+      if (orderNo) {
+        closeScanner();
+        location.hash = "#/pick/" + encodeURIComponent(orderNo);
+        return;
+      }
+      setScanStatus("找不到對應的製令,也不是收料 QR code。掃到的內容:" + String(raw).slice(0, 80), "err");
       return;
     }
-
-    var q = parseScanText(raw);
-    if (!q) { setScanStatus("不是收料用的 QR code(格式不符)", "err"); return; }
     var m = findScanMatch(q);
     if (m.error) { setScanStatus(m.error, "err"); return; }
 
@@ -5062,6 +5064,18 @@
       return p.orders.some(function (o) { if (o.orderNo === orderNo) hit = { project: p, order: o }; return !!hit; });
     });
     return hit;
+  }
+
+  // 掃描內容裡含有的製令單號(QR 可能連同品號、品名一起印),找不到回傳 ""
+  function pickOrderIn(raw) {
+    var text = String(raw).toUpperCase(), found = "";
+    (state.data.projects || []).some(function (p) {
+      return p.orders.some(function (o) {
+        if (o.orderNo && text.indexOf(o.orderNo.toUpperCase()) > -1) found = o.orderNo;
+        return !!found;
+      });
+    });
+    return found;
   }
 
   // 狀態:廠商供料 = NA;已集貨量有填且等於需領用量 = 完成;其餘 = 待料

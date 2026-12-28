@@ -10,6 +10,12 @@ assert.strictEqual(pickStatus({ materialType: "直接材料", needQty: 3 }, 2), 
 assert.strictEqual(pickStatus({ materialType: "直接材料", needQty: 0 }, undefined), "待料");
 assert.strictEqual(pickStatus({ materialType: "廠商供料", needQty: 3 }, 3), "NA");
 
+const pickOrderIn = new Function("state", cut(read("app.js"), "function pickOrderIn", "// 狀態:廠商供料") + "return pickOrderIn;")(
+  { data: { projects: [{ orders: [{ orderNo: "5101-20261228001" }] }] } });
+assert.strictEqual(pickOrderIn(" 5101-20261228001\r\n"), "5101-20261228001");
+assert.strictEqual(pickOrderIn("ST-1;5101-20261228001;品名"), "5101-20261228001");
+assert.strictEqual(pickOrderIn("5101-20261228002"), "");
+
 const store = {};
 const props = { getProperty: (k) => store[k] || null, setProperties: (o) => Object.assign(store, o), deleteProperty: (k) => delete store[k] };
 const blob = (b) => ({ getBytes: () => b, getDataAsString: () => b.toString("utf8") });
