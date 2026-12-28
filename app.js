@@ -559,7 +559,7 @@
     if (parts[0] === "erp") return { view: "erp", sub: parts[1] || "" };
     if (parts[0] === "label") return { view: "label", sub: parts[1] || "" };
     if (parts[0] === "logi") return { view: "logi" };
-    if (parts[0] === "pick") return { view: "pick" };
+    if (parts[0] === "pick") return { view: "pick", sub: parts[1] || "" };
     return { view: "home" };
   }
 
@@ -576,7 +576,7 @@
     recvRows = [];      // 每次重畫重新編號收料鈕
     recvOrderOf = null; // 資料可能重新載入,製令對照表重建
     // 含物料表格的頁面(專案/製令)在寬螢幕上用較寬的版面,避免出現左右捲軸
-    app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "erp" && !!route.sub));
+    app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "pick" && !!route.sub) || (route.view === "erp" && !!route.sub));
     // 功能列:目前所在頁面的按鍵反白
     var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn", pick: "pick-btn" };
     var activeNav = navOf[route.view] || "home-btn";
@@ -599,7 +599,7 @@
     } else if (route.view === "logi") {
       renderLogi(app);
     } else if (route.view === "pick") {
-      renderPick(app);
+      renderPick(app, route.sub);
     } else {
       renderHome(app);
     }
@@ -3642,6 +3642,13 @@
     s.lastRaw = raw; s.lastSeen = now;
     if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) { /* 略過 */ } }
 
+    var orderNo = String(raw).trim();
+    if (findPickOrder(orderNo)) {   // 集貨的製令 QR code:直接開集貨明細
+      closeScanner();
+      location.hash = "#/pick/" + encodeURIComponent(orderNo);
+      return;
+    }
+
     var q = parseScanText(raw);
     if (!q) { setScanStatus("不是收料用的 QR code(格式不符)", "err"); return; }
     var m = findScanMatch(q);
@@ -5033,18 +5040,116 @@
     document.getElementById("pick-proj").addEventListener("change", function (e) { pickCode = e.target.value; redraw(); });
   }
 
-  function renderPick(app) {
+  function renderPick(app, orderNo) {
+    if (orderNo) { renderPickDetail(app, orderNo); return; }
     var p = pickProject();
     app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / 集貨</div>' +
       '<h1 class="page-title">集貨' + (p ? '<span class="sub">共 ' + p.orders.length + ' 筆製令</span>' : '') + '</h1>' +
       pickSelectHtml() +
       (p ? '<div class="pick-grid">' + p.orders.map(function (o) {
-        return '<div class="pick-card">' + qrSvg(o.orderNo) +
+        return '<a class="pick-card" href="#/pick/' + encodeURIComponent(o.orderNo) + '">' +
           '<div class="pick-no">' + esc(o.orderNo) + '</div>' +
           '<div>' + esc(o.productCode) + '</div>' +
-          '<div>' + esc(o.productName) + '</div></div>';
-      }).join("") + '</div>' : '<div class="empty-state">選擇專案後,列出每張製令的 QR code</div>');
+          '<div>' + esc(o.productName) + '</div></a>';
+      }).join("") + '</div>' : '<div class="empty-state">選擇專案後,列出每張製令</div>');
     bindPickSelect(function () { renderPick(app); });
+  }
+
+  // 依製令單號找在線製令,回傳 { project, order } 或 null
+  function findPickOrder(orderNo) {
+    var hit = null;
+    (state.data.projects || []).some(function (p) {
+      return p.orders.some(function (o) { if (o.orderNo === orderNo) hit = { project: p, order: o }; return !!hit; });
+    });
+    return hit;
+  }
+
+  // 狀態:廠商供料 = NA;已集貨量有填且等於需領用量 = 完成;其餘 = 待料
+  function pickStatus(r, qty) {
+    if (String(r.materialType || "").indexOf("廠商供料") > -1) return "NA";
+    return qty !== undefined && qty !== null && qty !== "" && Number(qty) === Number(r.needQty) ? "完成" : "待料";
+  }
+
+  function renderPickDetail(app, orderNo) {
+    var hit = findPickOrder(orderNo);
+    if (!hit) {
+      app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/pick">集貨</a></div><div class="empty-state">找不到製令 ' + esc(orderNo) + '</div>';
+      return;
+    }
+    pickCode = hit.project.code;
+    var rows = state.data.materials[orderNo] || [], qty = {};
+    function itemKey(r) { return r.seq + "|" + r.materialCode; }
+    var cols = ["項次", "材料品號", "品名", "規格", "材料型態", "廠商", "需領用量", "已集貨量", "狀態"];
+    app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/pick">集貨</a> / ' + esc(orderNo) + '</div>' +
+      '<h1 class="page-title">集貨明細<span class="sub">' + esc(orderNo + "  " + hit.order.productCode + "  " + hit.order.productName) + '</span></h1>' +
+      '<p class="result-count" id="pickd-msg">讀取已集貨量中…</p>' +
+      '<table class="lbl-table pick-detail"><thead><tr class="lbl-filters">' + cols.map(function (c) {
+        if (c === "材料品號") return '<th><input type="search" id="pickd-code" placeholder="品號" aria-label="篩選品號" /></th>';
+        if (c === "狀態") return '<th><select id="pickd-status" aria-label="篩選狀態"><option value=""></option><option>完成</option><option>待料</option><option>NA</option></select></th>';
+        return '<th class="lbl-f-empty"></th>';
+      }).join("") + '</tr><tr class="lbl-titles">' + cols.map(function (c) { return '<th>' + c + '</th>'; }).join("") + '</tr></thead><tbody id="pickd-body">' +
+      (rows.length ? rows.map(function (r, i) {
+        return '<tr data-i="' + i + '"><td data-k="項次">' + esc(r.seq) + '</td><td data-k="材料品號">' + esc(r.materialCode) + '</td>' +
+          '<td class="c-name" data-k="品名">' + esc(r.materialName) + '</td><td class="c-spec" data-k="規格">' + esc(r.spec) + '</td>' +
+          '<td data-k="材料型態">' + esc(r.materialType) + '</td><td data-k="廠商">' + esc(joinLines(r.vendors)) + '</td>' +
+          '<td data-k="需領用量">' + fmtNum(r.needQty) + '</td>' +
+          '<td data-k="已集貨量"><input type="number" class="pickd-qty" min="0" step="any" inputmode="decimal" disabled aria-label="已集貨量 ' + esc(r.materialCode) + '" /></td>' +
+          '<td data-k="狀態" class="pickd-st"></td></tr>';
+      }).join("") : '<tr><td colspan="9" class="lbl-empty">這張製令沒有物料明細</td></tr>') +
+      '</tbody></table>';
+
+    var body = document.getElementById("pickd-body"), msg = document.getElementById("pickd-msg");
+    var code = document.getElementById("pickd-code"), status = document.getElementById("pickd-status");
+    var trs = body.querySelectorAll("tr[data-i]");
+    function paint(tr) {
+      var r = rows[tr.getAttribute("data-i")], st = pickStatus(r, qty[itemKey(r)]), td = tr.querySelector(".pickd-st");
+      td.textContent = st;
+      td.setAttribute("data-st", st);
+    }
+    function filter() {
+      var q = code.value.trim().toLowerCase();
+      trs.forEach(function (tr) {
+        var r = rows[tr.getAttribute("data-i")];
+        tr.hidden = (q && String(r.materialCode).toLowerCase().indexOf(q) === -1) || (!!status.value && pickStatus(r, qty[itemKey(r)]) !== status.value);
+      });
+    }
+    trs.forEach(paint);
+    code.addEventListener("input", filter);
+    status.addEventListener("change", filter);
+
+    function setInput(input, r) { var v = qty[itemKey(r)]; input.value = v === undefined ? "" : v; }
+    body.addEventListener("change", function (e) {
+      var input = e.target, tr = input.closest("tr"), r = rows[tr.getAttribute("data-i")], key = itemKey(r);
+      var v = input.value === "" ? "" : Number(input.value);
+      if (input.validity.badInput || v < 0) { window.alert("已集貨量請輸入 0 以上的數字"); setInput(input, r); return; }
+      var old = qty[key];
+      if (v === "") delete qty[key]; else qty[key] = v;
+      paint(tr);
+      api("pick_set", { orderNo: orderNo, item: key, qty: v }).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "");
+        showToast("已儲存");
+      }).catch(function (err) {
+        if (old === undefined) delete qty[key]; else qty[key] = old;
+        setInput(input, r);
+        paint(tr);
+        window.alert("已集貨量沒有儲存成功(" + ((err && err.message) || err) + "),已改回原值: " + r.materialCode);
+      });
+    });
+
+    api("pick_get", { orderNo: orderNo }).then(function (res) {
+      if (!res.ok || !res.qty) throw new Error(res.error || "後端尚未更新");
+      qty = res.qty;
+      trs.forEach(function (tr) {
+        var input = tr.querySelector(".pickd-qty");
+        setInput(input, rows[tr.getAttribute("data-i")]);
+        input.disabled = false;
+        paint(tr);
+      });
+      filter();
+      msg.textContent = "共 " + rows.length + " 筆";
+    }).catch(function (err) {
+      msg.textContent = "讀不到已集貨量(" + ((err && err.message) || err) + "),請重新整理再試";
+    });
   }
 
   // 集貨標籤 Excel:QR code 由 BarTender 用「製令單別-單號」欄產生;不領流水號
