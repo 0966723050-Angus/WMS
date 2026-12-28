@@ -559,6 +559,7 @@
     if (parts[0] === "erp") return { view: "erp", sub: parts[1] || "" };
     if (parts[0] === "label") return { view: "label", sub: parts[1] || "" };
     if (parts[0] === "logi") return { view: "logi" };
+    if (parts[0] === "pick") return { view: "pick" };
     return { view: "home" };
   }
 
@@ -577,9 +578,9 @@
     // 含物料表格的頁面(專案/製令)在寬螢幕上用較寬的版面,避免出現左右捲軸
     app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "erp" && !!route.sub));
     // 功能列:目前所在頁面的按鍵反白
-    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn" };
+    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn", pick: "pick-btn" };
     var activeNav = navOf[route.view] || "home-btn";
-    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn"].forEach(function (id) {
+    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn", "pick-btn"].forEach(function (id) {
       var b = document.getElementById(id);
       if (b) b.classList.toggle("active", id === activeNav);
     });
@@ -597,6 +598,8 @@
       renderLabel(app, route.sub);
     } else if (route.view === "logi") {
       renderLogi(app);
+    } else if (route.view === "pick") {
+      renderPick(app);
     } else {
       renderHome(app);
     }
@@ -4192,6 +4195,7 @@
   var LABEL_DIR_OK = typeof window.showDirectoryPicker === "function";   // 電腦版 Chrome / Edge 才能指定資料夾
   var LABEL_ICONS = {
     select: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="5" rx="1"/><path d="M4.5 6.5l1 1 1.5-2"/><path d="M11 6.5h10"/><rect x="3" y="14" width="5" height="5" rx="1"/><path d="M4.5 16.5l1 1 1.5-2"/><path d="M11 16.5h10"/></svg>',
+    collect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM21 14v.01M21 21v-4M14 21h3"/></svg>',
     manual: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>',
     pending: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/><path d="M17.5 12h.01"/></svg>'
   };
@@ -4381,7 +4385,7 @@
     });
   }
   var labelSavingAt = 0;
-  function saveLabelExcel(rows, name, onDone, pre) {
+  function saveLabelExcel(rows, name, onDone, pre, buildWb) {
     // 上一次下載還在處理:提示而不是默默忽略;超過 60 秒視為卡住,允許重新下載
     if (labelSaving && Date.now() - labelSavingAt < 60000) { showToast("上一次的標籤下載還在處理中,請稍候"); return Promise.resolve(); }
     labelSaving = true; labelSavingAt = Date.now();
@@ -4399,15 +4403,21 @@
         })
         .catch(function (e) { note = "「" + d.name + "」資料夾無法使用(" + ((e && e.message) || e) + "),請到標籤頁重新設定下載位置"; });
     }).then(function () {
+      if (buildWb) return null;
       return withTimeout(api("label_serial", { count: rows.length, mode: "md4" }), 30000, "伺服器 30 秒沒有回應").catch(function (err) {
         throw new Error("無法取得流水號(" + err.message + ")");
       });
     }).then(function (res) {
-      if (!res.ok) throw new Error(res.error || "無法取得流水號");
-      if (!res.start || !res.md) throw new Error("伺服器尚未更新流水號功能,請聯絡管理者");
-      labelMd = res.md;
-      var wb = labelWorkbook(rows, res.start);
-      var range = labelSerial8(res.start) + (rows.length > 1 ? " ~ " + labelSerial8(res.end) : "");
+      var wb, range = "";
+      if (buildWb) {
+        wb = buildWb(rows);
+      } else {
+        if (!res.ok) throw new Error(res.error || "無法取得流水號");
+        if (!res.start || !res.md) throw new Error("伺服器尚未更新流水號功能,請聯絡管理者");
+        labelMd = res.md;
+        wb = labelWorkbook(rows, res.start);
+        range = "(流水號 " + labelSerial8(res.start) + (rows.length > 1 ? " ~ " + labelSerial8(res.end) : "") + ")";
+      }
       function browserDownload() { XLSX.writeFile(wb, name, XLSX_OPTS); return "瀏覽器的「下載」資料夾"; }
       var saved;
       if (!dir) {
@@ -4428,9 +4438,9 @@
       }
       return saved.then(function (where) {
         if (note) {   // 沒存到指定資料夾:用對話框明確告知原因(提示訊息一閃而過容易沒看到)
-          window.alert("標籤已下載 " + rows.length + " 筆(流水號 " + range + "),但沒有存到你設定的「" + dirName + "」資料夾,改存到" + where + "。\n\n原因:" + note);
+          window.alert("標籤已下載 " + rows.length + " 筆" + range + ",但沒有存到你設定的「" + dirName + "」資料夾,改存到" + where + "。\n\n原因:" + note);
         } else {
-          showToast("已下載 " + rows.length + " 筆標籤(流水號 " + range + "):" + name + ",存到" + where);
+          showToast("已下載 " + rows.length + " 筆標籤" + range + ":" + name + ",存到" + where);
         }
         if (typeof onDone === "function") onDone();   // 例如半自動選取:下載完成後自動清除勾選
       });
@@ -4933,6 +4943,140 @@
     load();
   }
 
+  // ---------- 集貨:依專案列出製令的 QR code(內容 = 製令單別-單號),標籤頁可下載 Excel ----------
+  // QR 編碼器(byte 模式、容錯 M、版本 1~3,最多 42 bytes,固定遮罩 0);回傳 modules[y][x]。自我檢查:scripts\test_qr.js
+  function qrMatrix(text) {
+    var bytes = Array.prototype.slice.call(new TextEncoder().encode(text));
+    var ver = bytes.length <= 14 ? 1 : bytes.length <= 26 ? 2 : 3;
+    var nData = [16, 28, 44][ver - 1], nEcc = [10, 16, 26][ver - 1], size = 17 + ver * 4;
+    if (bytes.length > 42) throw new Error("QR 內容太長:" + text);
+
+    var bits = [];
+    function push(v, n) { while (n--) bits.push((v >>> n) & 1); }
+    push(4, 4); push(bytes.length, 8);
+    bytes.forEach(function (b) { push(b, 8); });
+    push(0, 4);
+    while (bits.length % 8) bits.push(0);
+    var data = [];
+    for (var i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+    for (var pad = 236; data.length < nData; pad ^= 236 ^ 17) data.push(pad);
+
+    function mul(x, y) {   // GF(256) 乘法
+      var z = 0;
+      for (var k = 7; k >= 0; k--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> k) & 1) * x; }
+      return z;
+    }
+    var div = [], ecc = [], root = 1, j;
+    for (j = 0; j < nEcc; j++) { div.push(j === nEcc - 1 ? 1 : 0); ecc.push(0); }
+    for (i = 0; i < nEcc; i++) {
+      for (j = 0; j < nEcc; j++) div[j] = mul(div[j], root) ^ (j + 1 < nEcc ? div[j + 1] : 0);
+      root = mul(root, 2);
+    }
+    data.forEach(function (b) {
+      var f = b ^ ecc.shift();
+      ecc.push(0);
+      ecc = ecc.map(function (v, k) { return v ^ mul(div[k], f); });
+    });
+
+    var m = [], fixed = [];
+    for (i = 0; i < size; i++) { m.push(new Array(size).fill(0)); fixed.push(new Array(size).fill(false)); }
+    function set(x, y, dark) { if (x >= 0 && y >= 0 && x < size && y < size) { m[y][x] = dark ? 1 : 0; fixed[y][x] = true; } }
+    for (i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }   // 時序線
+    function square(cx, cy, r, light) {
+      for (var dy = -r; dy <= r; dy++) for (var dx = -r; dx <= r; dx++) {
+        var d = Math.max(Math.abs(dx), Math.abs(dy));
+        set(cx + dx, cy + dy, light.indexOf(d) === -1);
+      }
+    }
+    square(3, 3, 4, [2, 4]); square(size - 4, 3, 4, [2, 4]); square(3, size - 4, 4, [2, 4]);   // 定位圖形
+    if (ver > 1) square(size - 7, size - 7, 2, [1]);                                          // 校正圖形
+    var fmt = 0x5412;   // 格式資訊:容錯 M + 遮罩 0
+    function bit(k) { return (fmt >>> k) & 1; }
+    for (i = 0; i <= 5; i++) set(8, i, bit(i));
+    set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+    for (i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+    for (i = 0; i < 8; i++) set(size - 1 - i, 8, bit(i));
+    for (i = 8; i < 15; i++) set(8, size - 15 + i, bit(i));
+    set(8, size - 8, 1);
+
+    var all = data.concat(ecc), n = 0;
+    for (var right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (var v = 0; v < size; v++) for (j = 0; j < 2; j++) {
+        var x = right - j, y = ((right + 1) & 2) === 0 ? size - 1 - v : v;
+        if (fixed[y][x]) continue;
+        var dark = n < all.length * 8 ? (all[n >>> 3] >>> (7 - (n & 7))) & 1 : 0;
+        n++;
+        m[y][x] = dark ^ ((x + y) % 2 === 0 ? 1 : 0);
+      }
+    }
+    return m;
+  }
+
+  function qrSvg(text) {
+    var m = qrMatrix(text), d = "";
+    m.forEach(function (row, y) { row.forEach(function (v, x) { if (v) d += "M" + (x + 4) + " " + (y + 4) + "h1v1h-1z"; }); });
+    var w = m.length + 8;   // 四周各留 4 格白邊
+    return '<svg class="pick-qr" viewBox="0 0 ' + w + ' ' + w + '" shape-rendering="crispEdges" role="img" aria-label="QR code ' + esc(text) + '">' +
+      '<rect width="' + w + '" height="' + w + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+  }
+
+  var pickCode = "";   // 集貨頁與集貨標籤頁目前選的專案(換頁回來還在)
+  function pickProject() { return (state.data.projects || []).find(function (p) { return p.code === pickCode; }); }
+  function pickSelectHtml() {
+    return '<div class="toolbar"><select id="pick-proj" aria-label="專案"><option value="">請選擇專案</option>' +
+      (state.data.projects || []).map(function (p) {
+        return '<option value="' + esc(p.code) + '"' + (p.code === pickCode ? " selected" : "") + '>' + esc(p.code + "  " + p.name) + '</option>';
+      }).join("") + '</select></div>';
+  }
+  function bindPickSelect(redraw) {
+    document.getElementById("pick-proj").addEventListener("change", function (e) { pickCode = e.target.value; redraw(); });
+  }
+
+  function renderPick(app) {
+    var p = pickProject();
+    app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / 集貨</div>' +
+      '<h1 class="page-title">集貨' + (p ? '<span class="sub">共 ' + p.orders.length + ' 筆製令</span>' : '') + '</h1>' +
+      pickSelectHtml() +
+      (p ? '<div class="pick-grid">' + p.orders.map(function (o) {
+        return '<div class="pick-card">' + qrSvg(o.orderNo) +
+          '<div class="pick-no">' + esc(o.orderNo) + '</div>' +
+          '<div>' + esc(o.productCode) + '</div>' +
+          '<div>' + esc(o.productName) + '</div></div>';
+      }).join("") + '</div>' : '<div class="empty-state">選擇專案後,列出每張製令的 QR code</div>');
+    bindPickSelect(function () { renderPick(app); });
+  }
+
+  // 集貨標籤 Excel:QR code 由 BarTender 用「製令單別-單號」欄產生;不領流水號
+  var PICK_FILE = "export-集貨.xlsx";
+  function pickWorkbook(orders) {
+    var ws = XLSX.utils.aoa_to_sheet([["製令單別-單號", "產品品號", "品名"]].concat(orders.map(function (o) {
+      return [o.orderNo, o.productCode, o.productName].map(function (v) { return v ? String(v) : " "; });   // 空白補一格,理由同 labelWorkbook
+    })));
+    ws["!cols"] = [{ wch: 20 }, { wch: 18 }, { wch: 36 }];
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "單頭資料");
+    return wb;
+  }
+
+  function renderLabelCollect(app) {
+    var p = pickProject();
+    app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/label">標籤</a> / 集貨標籤</div>' +
+      '<h1 class="page-title">集貨標籤' + (p ? '<span class="sub">共 ' + p.orders.length + ' 筆製令</span>' : '') + '</h1>' +
+      pickSelectHtml() +
+      (p ? '<p><button type="button" class="btn btn-export" id="pick-dl">下載 Excel</button></p>' +
+        '<table class="lbl-table pick-table"><thead><tr class="lbl-titles"><th>製令單別-單號</th><th>產品品號</th><th>品名</th></tr></thead><tbody>' +
+        p.orders.map(function (o) {
+          return '<tr><td data-k="製令">' + esc(o.orderNo) + '</td><td data-k="產品品號">' + esc(o.productCode) + '</td><td data-k="品名">' + esc(o.productName) + '</td></tr>';
+        }).join("") + '</tbody></table>'
+        : '<div class="empty-state">選擇專案後下載該專案所有製令的集貨標籤</div>');
+    bindPickSelect(function () { renderLabelCollect(app); });
+    var dl = document.getElementById("pick-dl");
+    if (dl) dl.addEventListener("click", function () {
+      saveLabelExcel(p.orders, PICK_FILE, null, null, pickWorkbook);
+    });
+  }
+
   function renderLabel(app, sub) {
     if (!can("label")) {   // 沒有「標籤」權限:整個標籤頁(自動 / 半自動選取、手動設置)都不能用
       app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / 標籤</div><h1 class="page-title">標籤</h1>' +
@@ -4942,6 +5086,7 @@
     if (sub === "select") { renderLabelSelect(app); return; }
     if (sub === "manual") { renderLabelManual(app); return; }
     if (sub === "pending") { renderLabelPending(app); return; }
+    if (sub === "collect") { renderLabelCollect(app); return; }
     if (sub) { location.hash = "#/label"; return; }
 
     app.innerHTML =
@@ -4954,6 +5099,8 @@
           '<span class="erp-tile-title">半自動選取</span><span class="erp-tile-note">從在線製令的物料勾選要印的標籤</span></a>' +
         '<a class="erp-tile" href="#/label/manual"><span class="erp-tile-icon">' + LABEL_ICONS.manual + '</span>' +
           '<span class="erp-tile-title">手動設置</span><span class="erp-tile-note">自行輸入標籤內容</span></a>' +
+        '<a class="erp-tile" href="#/label/collect"><span class="erp-tile-icon">' + LABEL_ICONS.collect + '</span>' +
+          '<span class="erp-tile-title">集貨標籤</span><span class="erp-tile-note">依專案下載各製令的集貨標籤</span></a>' +
       '</div>' +
       '<section class="sign-card lbl-dir-card">' +
         '<h2 class="sign-h">Excel 下載位置</h2>' +
