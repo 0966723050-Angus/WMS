@@ -153,7 +153,7 @@
     { key: "erp_inv", label: "ERP:庫存異動查詢" },
     { key: "cost", label: "庫存單位成本" },
     { key: "label", label: "標籤" },
-    { key: "scan", label: "掃描收料(手機)" },
+    { key: "scan", label: "掃描(手機;收料需另開收料)" },
     { key: "sign_progs", label: "待簽核:編輯表單清單" },
     { key: "sign_del", label: "待簽核:刪除項目" },
     { key: "logi_del", label: "物流:刪除項目" }
@@ -278,7 +278,7 @@
     var labelBtn = document.getElementById("label-btn");
     if (labelBtn) labelBtn.hidden = !can("label");
     var scanBtn = document.getElementById("scan-btn");
-    if (scanBtn) scanBtn.hidden = !(session && can("scan") && can("receive") && isMobileDevice());   // 掃描另有權限 scan,送出收料仍需 receive
+    if (scanBtn) scanBtn.hidden = !(session && can("scan") && isMobileDevice());   // 掃集貨只需 scan;掃收料標籤另需 receive
     if (!info) return;
     if (!session) { info.innerHTML = ""; return; }
     info.innerHTML = '已登入:' + esc(session.name || session.email) + ' (' + esc(session.email) + ') · <a href="#" id="logout-link">登出</a>';
@@ -3505,7 +3505,7 @@
     });
   }
 
-  // ---------- 掃描 QR code 收料(手機限定;iOS / Android 共用) ----------
+  // ---------- 掃描 QR code:集貨/收料(手機限定;iOS / Android 共用) ----------
   // QR 內容: 系列號碼#廠商#採購單別-單號#材料品號#品名#規格#數量
   // 掃到後依「採購單別-單號 + 材料品號」在資料庫找出物料,開啟收料確認視窗;按下確認(或取消)後回到掃描。
 
@@ -3656,6 +3656,7 @@
       setScanStatus("找不到對應的製令,也不是收料 QR code。掃到的內容:" + String(raw).slice(0, 80), "err");
       return;
     }
+    if (!can("receive")) { setScanStatus("你的帳號沒有收料權限", "err"); return; }
     var m = findScanMatch(q);
     if (m.error) { setScanStatus(m.error, "err"); return; }
 
@@ -3720,14 +3721,13 @@
 
   function openScanner() {
     if (scanner || !session) return;
-    if (!can("scan")) { window.alert("您沒有「掃描收料」的權限,請洽管理者開通。"); return; }
-    if (!can("receive")) { showToast("你的帳號沒有收料權限"); return; }
+    if (!can("scan")) { window.alert("您沒有「掃描」的權限,請洽管理者開通。"); return; }
     var root = el(
-      '<div class="scan-overlay" role="dialog" aria-label="掃描 QR code 收料">' +
+      '<div class="scan-overlay" role="dialog" aria-label="掃描 QR code">' +
         '<video class="scan-video" playsinline muted autoplay></video>' +
         '<canvas class="scan-view"></canvas>' +
         '<div class="scan-frame"><i></i></div>' +
-        '<div class="scan-top"><span class="scan-title">掃描 QR code 收料</span>' +
+        '<div class="scan-top"><span class="scan-title">掃描 QR code</span>' +
           '<button type="button" class="scan-exit">退出</button></div>' +
         '<div class="scan-info"></div>' +
         '<div class="scan-status">啟動相機中…</div>' +
