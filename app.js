@@ -5059,21 +5059,75 @@
     return wb;
   }
 
+  var pickOff = {};   // 集貨標籤:取消勾選的製令單號(預設全選)
   function renderLabelCollect(app) {
     var p = pickProject();
     app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/label">標籤</a> / 集貨標籤</div>' +
       '<h1 class="page-title">集貨標籤' + (p ? '<span class="sub">共 ' + p.orders.length + ' 筆製令</span>' : '') + '</h1>' +
       pickSelectHtml() +
-      (p ? '<p><button type="button" class="btn btn-export" id="pick-dl">下載 Excel</button></p>' +
-        '<table class="lbl-table pick-table"><thead><tr class="lbl-titles"><th>製令單別-單號</th><th>產品品號</th><th>品名</th></tr></thead><tbody>' +
-        p.orders.map(function (o) {
-          return '<tr><td data-k="製令">' + esc(o.orderNo) + '</td><td data-k="產品品號">' + esc(o.productCode) + '</td><td data-k="品名">' + esc(o.productName) + '</td></tr>';
+      (p ? '<p><button type="button" class="btn btn-export" id="pick-dl"></button></p>' +
+        '<label class="lbl-all-m"><input type="checkbox" class="pick-all" /> 全選</label>' +   // 手機版(表頭隱藏時)的全選
+        '<table class="lbl-table pick-table"><thead><tr class="lbl-titles"><th class="c-chk"><input type="checkbox" class="pick-all" aria-label="全選" /></th>' +
+        '<th>製令單別-單號</th><th>產品品號</th><th>品名</th></tr></thead><tbody id="pick-body">' +
+        p.orders.map(function (o, i) {
+          return '<tr><td class="c-chk"><input type="checkbox" class="pick-chk" data-i="' + i + '"' + (pickOff[o.orderNo] ? '' : ' checked') + ' aria-label="選取 ' + esc(o.orderNo) + '" /></td>' +
+            '<td data-k="製令">' + esc(o.orderNo) + '</td><td data-k="產品品號">' + esc(o.productCode) + '</td><td data-k="品名">' + esc(o.productName) + '</td></tr>';
         }).join("") + '</tbody></table>'
-        : '<div class="empty-state">選擇專案後下載該專案所有製令的集貨標籤</div>');
-    bindPickSelect(function () { renderLabelCollect(app); });
-    var dl = document.getElementById("pick-dl");
-    if (dl) dl.addEventListener("click", function () {
-      saveLabelExcel(p.orders, PICK_FILE, null, null, function (rows) { return pickWorkbook(rows, p); });
+        : '<div class="empty-state">選擇專案後勾選要下載的集貨標籤</div>');
+    bindPickSelect(function () { pickOff = {}; renderLabelCollect(app); });
+    if (!p) return;
+    function picked() { return p.orders.filter(function (o) { return !pickOff[o.orderNo]; }); }
+    function sync() {
+      var n = picked().length, dl = document.getElementById("pick-dl");
+      dl.textContent = "預覽下載(" + n + " 筆)";
+      dl.disabled = !n;
+      app.querySelectorAll(".pick-all").forEach(function (c) { c.checked = n === p.orders.length; });
+      app.querySelectorAll(".pick-chk").forEach(function (c) { c.checked = !pickOff[p.orders[c.getAttribute("data-i")].orderNo]; });
+    }
+    sync();
+    app.querySelectorAll(".pick-all").forEach(function (c) {
+      c.addEventListener("change", function () {
+        pickOff = {};
+        if (!c.checked) p.orders.forEach(function (o) { pickOff[o.orderNo] = true; });
+        sync();
+      });
+    });
+    document.getElementById("pick-body").addEventListener("change", function (e) {
+      var o = p.orders[e.target.getAttribute("data-i")];
+      if (e.target.checked) delete pickOff[o.orderNo]; else pickOff[o.orderNo] = true;
+      sync();
+    });
+    document.getElementById("pick-dl").addEventListener("click", function () { previewPick(p, picked()); });
+  }
+
+  // 下載前預覽每張標籤的內容,按「確認下載」才產生 Excel
+  function previewPick(p, orders) {
+    var modal = el(
+      '<div class="modal-backdrop"><div class="modal modal-wide lbl-confirm" role="dialog" aria-modal="true" aria-labelledby="pickp-title">' +
+        '<h2 id="pickp-title">集貨標籤預覽</h2>' +
+        '<p class="rcv-intro">共 <b>' + orders.length + '</b> 筆 · 檔名 <b>' + esc(PICK_FILE) + '</b></p>' +
+        '<div class="lbl-confirm-list pick-preview"><div class="pick-grid">' + orders.map(function (o) {
+          return '<div class="pick-card"><div>' + esc(p.code) + '</div><div>' + esc(p.name) + '</div>' + qrSvg(o.orderNo) +
+            '<div class="pick-no">' + esc(o.orderNo) + '</div><div>' + esc(o.productCode) + '</div><div>' + esc(o.productName) + '</div></div>';
+        }).join("") + '</div></div>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-secondary" id="pickp-cancel">取消</button>' +
+          '<button type="button" class="btn" id="pickp-ok">確認下載</button></div>' +
+      '</div></div>'
+    );
+    document.body.appendChild(modal);
+    function close() {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("hashchange", close);
+      modal.remove();
+    }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("hashchange", close);
+    modal.addEventListener("click", function (e) { if (e.target === modal) close(); });
+    modal.querySelector("#pickp-cancel").addEventListener("click", close);
+    modal.querySelector("#pickp-ok").addEventListener("click", function () {
+      close();
+      saveLabelExcel(orders, PICK_FILE, null, null, function (rows) { return pickWorkbook(rows, p); });
     });
   }
 
