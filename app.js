@@ -4584,7 +4584,7 @@
           '<td class="c-qty" data-k="數量"><input type="number" class="lp-qty' + (r.short ? ' lp-qty-short' : '') + '" inputmode="decimal" min="0" step="any" value="' + esc(qty) + '" aria-label="數量"' +
             (r.short ? ' title="這張製令需求 ' + esc(r.needQty) + ',進貨 ' + esc(r.rcvQty) + '、庫存 ' + esc(r.stock) + ' 不夠所有製令,依製令先後分配到 ' + esc(r.defQty) + '"' : '') + ' />' +
             (r.short ? '<span class="lp-short">需求 ' + esc(r.needQty) + '</span>' : '') + '</td>' +
-          '<td class="c-note" data-k="備註"><input type="text" class="lp-note-in" maxlength="60" value="' + esc(P.note[r.key] || "") + '" aria-label="備註" /></td>' +
+          '<td class="c-pnote" data-k="備註"><input type="text" class="lp-note-in" maxlength="60" value="' + esc(P.note[r.key] || "") + '" aria-label="備註" /></td>' +
           '<td class="c-del" data-k="刪除"><button type="button" class="lp-del" title="從清單刪除這一列(不會記成已下載)" aria-label="刪除">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td>' +
         '</tr>';
@@ -5124,8 +5124,8 @@
       return;
     }
     pickCode = hit.project.code;
-    var rows = state.data.materials[orderNo] || [], qty = {};
-    var cols = ["項次", "材料品號", "品名", "規格", "材料型態", "廠商", "需領用量", "已集貨量", "狀態"];
+    var rows = state.data.materials[orderNo] || [], qty = {}, notes = {};
+    var cols = ["項次", "材料品號", "品名", "規格", "材料型態", "廠商", "需領用量", "已集貨量", "狀態", "備註"];
     app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/pick">集貨</a> / ' + esc(orderNo) + '</div>' +
       '<h1 class="page-title">集貨明細<span class="sub">' + esc(orderNo + "  " + hit.order.productCode + "  " + hit.order.productName) + '</span></h1>' +
       '<p class="result-count" id="pickd-msg">讀取已集貨量中…</p>' +
@@ -5140,8 +5140,9 @@
           '<td data-k="材料型態">' + esc(r.materialType) + '</td><td data-k="廠商">' + esc(joinLines(r.vendors)) + '</td>' +
           '<td data-k="需領用量">' + fmtNum(r.needQty) + '</td>' +
           '<td data-k="已集貨量"><input type="number" class="pickd-qty" min="0" step="any" inputmode="decimal" disabled aria-label="已集貨量 ' + esc(r.materialCode) + '" /></td>' +
-          '<td data-k="狀態" class="pickd-st"></td></tr>';
-      }).join("") : '<tr><td colspan="9" class="lbl-empty">這張製令沒有物料明細</td></tr>') +
+          '<td data-k="狀態" class="pickd-st"></td>' +
+          '<td class="c-pnote" data-k="備註"><input type="text" class="pickd-note" maxlength="200" disabled aria-label="備註 ' + esc(r.materialCode) + '" /></td></tr>';
+      }).join("") : '<tr><td colspan="10" class="lbl-empty">這張製令沒有物料明細</td></tr>') +
       '</tbody></table>';
 
     var body = document.getElementById("pickd-body"), msg = document.getElementById("pickd-msg");
@@ -5166,6 +5167,7 @@
     function setInput(input, r) { var v = qty[pickKey(r)]; input.value = v === undefined ? "" : v; }
     body.addEventListener("change", function (e) {
       var input = e.target, tr = input.closest("tr"), r = rows[tr.getAttribute("data-i")], key = pickKey(r);
+      if (input.classList.contains("pickd-note")) { saveNote(input, r, key); return; }
       var v = input.value === "" ? "" : Number(input.value);
       if (input.validity.badInput || v < 0) { window.alert("已集貨量請輸入 0 以上的數字"); setInput(input, r); return; }
       var old = qty[key];
@@ -5182,13 +5184,30 @@
       });
     });
 
+    function saveNote(input, r, key) {
+      var v = input.value.trim(), old = notes[key] || "";
+      notes[key] = v;
+      api("pick_set", { orderNo: orderNo, item: key, note: v }).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "");
+        showToast("已儲存");
+      }).catch(function (err) {
+        notes[key] = old;
+        input.value = old;
+        window.alert("備註沒有儲存成功(" + ((err && err.message) || err) + "),已改回原內容: " + r.materialCode + "\n剛才輸入的內容: " + v);
+      });
+    }
+
     api("pick_get", { orderNo: orderNo }).then(function (res) {
       if (!res.ok || !res.qty) throw new Error(res.error || "後端尚未更新");
       qty = res.qty;
+      notes = res.notes || {};
       trs.forEach(function (tr) {
         var input = tr.querySelector(".pickd-qty");
         setInput(input, rows[tr.getAttribute("data-i")]);
         input.disabled = false;
+        var note = tr.querySelector(".pickd-note");
+        note.value = notes[pickKey(rows[tr.getAttribute("data-i")])] || "";
+        note.disabled = !res.notes; // 後端沒回備註欄位就不開放,避免備註被當成清除數量
         paint(tr);
       });
       filter();
@@ -5429,7 +5448,7 @@
           '<td class="c-name" data-k="品名">' + esc(r.name) + '</td>' +
           '<td class="c-spec" data-k="規格">' + esc(r.spec).replace(/_/g, "_<wbr>") + '</td>' +   // 規格欄窄:底線後可換行
           '<td class="c-qty" data-k="數量"><input type="number" class="lbl-qty" inputmode="decimal" min="0" step="any" value="' + esc(qty) + '" aria-label="數量" /></td>' +
-          '<td class="c-note" data-k="備註"><input type="text" class="lbl-note" maxlength="60" value="' + esc(S.note[r.key] || "") + '" aria-label="備註" /></td>' +
+          '<td class="c-pnote" data-k="備註"><input type="text" class="lbl-note" maxlength="60" value="' + esc(S.note[r.key] || "") + '" aria-label="備註" /></td>' +
           '<td class="c-date" data-k="列印日期">' + today + '</td></tr>';
       }).join("") : '<tr><td colspan="12" class="lbl-empty">沒有符合條件的物料</td></tr>';
       updateCount();

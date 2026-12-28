@@ -790,6 +790,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 .pick-detail input, .pick-detail select { width: 100%; min-width: 0; }
 .pick-detail input[type="search"] { height: 38px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 16px; }
 .pick-detail .pickd-qty { max-width: 110px; }
+.pick-detail .pickd-note { min-width: 160px; }
+@media (max-width: 720px) { .lbl-table.pick-detail tbody td.c-pnote { grid-column: 1 / -1; } }
 .pick-detail tr[hidden] { display: none !important; }
 .pick-detail .pickd-st { font-weight: 800; }
 .pick-detail .pickd-st[data-st="完成"] { color: var(--brand); }

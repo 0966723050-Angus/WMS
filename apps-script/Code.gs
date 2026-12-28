@@ -406,7 +406,7 @@ function labelDlWrite_(m) {
   for (var j = n; j < old; j++) p.deleteProperty('LABEL_DL_' + j);
 }
 
-// 集貨「已集貨量」:{製令單號: {d: 最後修改 yyyyMMdd, q: {"項次|材料品號": 數量}}},gzip+base64 分段存 Script Properties,保留 365 天
+// 集貨「已集貨量」與備註:{製令單號: {d: 最後修改 yyyyMMdd, q: {"項次|材料品號": 數量}, n: {同鍵: 備註}}},gzip+base64 分段存 Script Properties,保留 365 天
 function pickRead_() {
   var p = props_(), n = Number(p.getProperty('PICK_N') || 0), b64 = '';
   if (!n) return {};
@@ -416,17 +416,22 @@ function pickRead_() {
 }
 function pickSet_(body, me) {
   var order = clip_(body.orderNo, 40), item = clip_(body.item, 60);
+  // 有帶 note 就只改備註,否則只改數量
+  var note = typeof body.note === 'string' ? clip_(body.note, 200) : null;
   var qty = body.qty === '' || body.qty === null ? null : Number(body.qty);
   if (!order || !item) return { ok: false, error: '缺少製令或項目' };
-  if (qty !== null && !(qty >= 0 && qty <= 1e9)) return { ok: false, error: '數量不正確' };
+  if (note === null && qty !== null && !(qty >= 0 && qty <= 1e9)) return { ok: false, error: '數量不正確' };
   var m = pickRead_(), today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd');
   var cut = Utilities.formatDate(new Date(Date.now() - 365 * 86400000), 'Asia/Taipei', 'yyyyMMdd');
   var o = m[order] || { q: {} };
-  if (qty === null) delete o.q[item]; else o.q[item] = qty;
+  if (note !== null) {
+    o.n = o.n || {};
+    if (note) o.n[item] = note; else delete o.n[item];
+  } else if (qty === null) delete o.q[item]; else o.q[item] = qty;
   o.d = today;
   o.by = me.email;
   m[order] = o;
-  Object.keys(m).forEach(function (k) { if (String(m[k].d) < cut || !Object.keys(m[k].q).length) delete m[k]; });
+  Object.keys(m).forEach(function (k) { if (String(m[k].d) < cut || !(Object.keys(m[k].q).length || Object.keys(m[k].n || {}).length)) delete m[k]; });
   var b64 = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(m), 'application/json')).getBytes());
   if (b64.length > 200000) return { ok: false, error: '集貨紀錄已滿,請聯絡管理者清理' };   // Script Properties 全部只有 500KB
   var p = props_(), old = Number(p.getProperty('PICK_N') || 0), set = {}, n = 0;
@@ -1532,7 +1537,7 @@ function doPost(e) {
     // 集貨明細的「已集貨量」:所有登入同仁共用同一份(doPost 已加鎖)
     if (action === 'pick_get') {
       var po = pickRead_()[clip_(body.orderNo, 40)];
-      return json_({ ok: true, qty: po ? po.q : {} });
+      return json_({ ok: true, qty: po ? po.q : {}, notes: po && po.n || {} });
     }
     if (action === 'pick_set') return json_(pickSet_(body, me));
     // 集貨頁列表:一次取回全部製令的已集貨量 { 製令單號: { 項目: 數量 } }
