@@ -693,8 +693,10 @@
     box.innerHTML = html;
   }
 
-  // 專案清單(首頁與集貨頁共用):點專案展開製令;pick=true 時製令連到集貨明細
-  function fillProjectList(list, projects, pick) {
+  // 專案清單(首頁與集貨頁共用):點專案展開製令
+  // pickQty(集貨頁才給)= { 製令: { 項目: 已集貨量 } };製令連到集貨明細,顯示集貨進度
+  function fillProjectList(list, projects, pickQty) {
+    var pick = !!pickQty;
     projects.forEach(function (p) {
       var card = el(
         '<div class="project-card">' +
@@ -724,7 +726,9 @@
         var isOpen = card.classList.contains("open");
         if (!isOpen && !orderList.dataset.filled) {
           orderList.innerHTML = p.orders.map(function (o) {
-            var c = arrivalCounts(o.orderNo);
+            var c = pick ? pickProgress(o.orderNo, pickQty[o.orderNo]) : arrivalCounts(o.orderNo);
+            var label = pick ? c.state : o.status || "-";
+            var cls = pick ? c.cls : statusPillClass(o.status);
             return (
               '<div class="order-row">' +
                 '<div class="order-main">' +
@@ -732,11 +736,11 @@
                   '<span class="order-product" title="' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '">' + esc(o.productCode) + (o.productName ? " · " + esc(o.productName) : "") + '</span>' +
                   // 備註:WMS.xlsx「在線製令一覽表」H 欄,放在產品品號下一行、黃底(空白就不顯示)
                   (o.note ? '<div class="order-note-line"><span class="order-note" title="備註:' + esc(o.note) + '">' + esc(o.note) + '</span></div>' : '') +
-                  '<span class="order-counts"><span class="cnt-ok">已到料:' + c.arrived + '項</span>' +
-                    '<span class="cnt-pending">未到料:' + c.pending + '項</span></span>' +
-                  orderQtyHtml(o) +
+                  '<span class="order-counts"><span class="cnt-ok">' + (pick ? "已集貨:" + c.done : "已到料:" + c.arrived) + '項</span>' +
+                    '<span class="cnt-pending">' + (pick ? "待集貨:" : "未到料:") + c.pending + '項</span></span>' +
+                  (pick ? '' : orderQtyHtml(o)) +
                 '</div>' +
-                '<div class="order-right"><span class="status-pill ' + statusPillClass(o.status) + '">' + esc(o.status || "-") + '</span></div>' +
+                '<div class="order-right"><span class="status-pill ' + cls + '">' + esc(label) + '</span></div>' +
               '</div>'
             );
           }).join("");
@@ -5058,8 +5062,17 @@
     var totalOrders = projects.reduce(function (s, p) { return s + p.orders.length; }, 0);
     app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / 集貨</div>' +
       '<h1 class="page-title">集貨<span class="sub">共 ' + projects.length + ' 個專案 / ' + totalOrders + ' 筆製令</span></h1>' +
+      '<p class="result-count" id="pick-msg">讀取已集貨量中…</p>' +
       '<div class="project-list" id="project-list"></div>';
-    fillProjectList(document.getElementById("project-list"), projects, true);
+    var list = document.getElementById("project-list"), msg = document.getElementById("pick-msg");
+    api("pick_all").then(function (res) {
+      if (!res.ok || !res.orders) throw new Error(res.error || "後端尚未更新");
+      if (!document.body.contains(list)) return; // 已離開此頁
+      msg.remove();
+      fillProjectList(list, projects, res.orders);
+    }).catch(function (err) {
+      msg.textContent = "讀不到已集貨量(" + ((err && err.message) || err) + "),請重新整理再試";
+    });
   }
 
   // 依製令單號找在線製令,回傳 { project, order } 或 null
@@ -5089,6 +5102,21 @@
     return qty !== undefined && qty !== null && qty !== "" && Number(qty) === Number(r.needQty) ? "完成" : "待料";
   }
 
+  function pickKey(r) { return r.seq + "|" + r.materialCode; }
+
+  // 製令的集貨進度:已集貨 / 待集貨 = 明細中「完成」/「待料」的項目數(廠商供料 NA 不算)
+  function pickProgress(orderNo, qty) {
+    var done = 0, pending = 0, started = false;
+    (state.data.materials[orderNo] || []).forEach(function (r) {
+      var v = (qty || {})[pickKey(r)], st = pickStatus(r, v);
+      if (st === "完成") done++; else if (st === "待料") pending++;
+      if (st !== "NA" && Number(v) > 0) started = true;
+    });
+    if (done && !pending) return { done: done, pending: pending, state: "集貨完畢", cls: "status-arrived" };
+    if (done || started) return { done: done, pending: pending, state: "集貨中", cls: "status-pending" };
+    return { done: done, pending: pending, state: "待集貨", cls: "status-neutral" };
+  }
+
   function renderPickDetail(app, orderNo) {
     var hit = findPickOrder(orderNo);
     if (!hit) {
@@ -5097,7 +5125,6 @@
     }
     pickCode = hit.project.code;
     var rows = state.data.materials[orderNo] || [], qty = {};
-    function itemKey(r) { return r.seq + "|" + r.materialCode; }
     var cols = ["項次", "材料品號", "品名", "規格", "材料型態", "廠商", "需領用量", "已集貨量", "狀態"];
     app.innerHTML = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/pick">集貨</a> / ' + esc(orderNo) + '</div>' +
       '<h1 class="page-title">集貨明細<span class="sub">' + esc(orderNo + "  " + hit.order.productCode + "  " + hit.order.productName) + '</span></h1>' +
@@ -5121,7 +5148,7 @@
     var code = document.getElementById("pickd-code"), status = document.getElementById("pickd-status");
     var trs = body.querySelectorAll("tr[data-i]");
     function paint(tr) {
-      var r = rows[tr.getAttribute("data-i")], st = pickStatus(r, qty[itemKey(r)]), td = tr.querySelector(".pickd-st");
+      var r = rows[tr.getAttribute("data-i")], st = pickStatus(r, qty[pickKey(r)]), td = tr.querySelector(".pickd-st");
       td.textContent = st;
       td.setAttribute("data-st", st);
     }
@@ -5129,16 +5156,16 @@
       var q = code.value.trim().toLowerCase();
       trs.forEach(function (tr) {
         var r = rows[tr.getAttribute("data-i")];
-        tr.hidden = (q && String(r.materialCode).toLowerCase().indexOf(q) === -1) || (!!status.value && pickStatus(r, qty[itemKey(r)]) !== status.value);
+        tr.hidden = (q && String(r.materialCode).toLowerCase().indexOf(q) === -1) || (!!status.value && pickStatus(r, qty[pickKey(r)]) !== status.value);
       });
     }
     trs.forEach(paint);
     code.addEventListener("input", filter);
     status.addEventListener("change", filter);
 
-    function setInput(input, r) { var v = qty[itemKey(r)]; input.value = v === undefined ? "" : v; }
+    function setInput(input, r) { var v = qty[pickKey(r)]; input.value = v === undefined ? "" : v; }
     body.addEventListener("change", function (e) {
-      var input = e.target, tr = input.closest("tr"), r = rows[tr.getAttribute("data-i")], key = itemKey(r);
+      var input = e.target, tr = input.closest("tr"), r = rows[tr.getAttribute("data-i")], key = pickKey(r);
       var v = input.value === "" ? "" : Number(input.value);
       if (input.validity.badInput || v < 0) { window.alert("已集貨量請輸入 0 以上的數字"); setInput(input, r); return; }
       var old = qty[key];

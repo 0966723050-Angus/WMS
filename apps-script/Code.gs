@@ -1535,6 +1535,12 @@ function doPost(e) {
       return json_({ ok: true, qty: po ? po.q : {} });
     }
     if (action === 'pick_set') return json_(pickSet_(body, me));
+    // 集貨頁列表:一次取回全部製令的已集貨量 { 製令單號: { 項目: 數量 } }
+    if (action === 'pick_all') {
+      var all = pickRead_(), orders = {};
+      for (var k in all) orders[k] = all[k].q;
+      return json_({ ok: true, orders: orders });
+    }
 
     // 標籤「自動選取」:哪些「料號|製令單號」已在自動選取頁下載過 Excel(全公司共用,保留 180 天)
     if ((action === 'label_dl_check' || action === 'label_dl_mark' || action === 'label_serial') && !me.perms.label) {
