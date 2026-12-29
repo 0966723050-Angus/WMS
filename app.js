@@ -560,6 +560,7 @@
     if (parts[0] === "label") return { view: "label", sub: parts[1] || "" };
     if (parts[0] === "logi") return { view: "logi" };
     if (parts[0] === "pick") return { view: "pick", sub: parts[1] || "" };
+    if (parts[0] === "dev") return { view: "dev", sub: parts[1] || "" };
     return { view: "home" };
   }
 
@@ -576,11 +577,11 @@
     recvRows = [];      // 每次重畫重新編號收料鈕
     recvOrderOf = null; // 資料可能重新載入,製令對照表重建
     // 含物料表格的頁面(專案/製令)在寬螢幕上用較寬的版面,避免出現左右捲軸
-    app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "pick" && !!route.sub) || (route.view === "erp" && !!route.sub));
+    app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "pick" && !!route.sub) || (route.view === "erp" && !!route.sub) || (route.view === "dev" && !!route.sub));
     // 功能列:目前所在頁面的按鍵反白
-    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn", pick: "pick-btn" };
+    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn", pick: "pick-btn", dev: "dev-btn" };
     var activeNav = navOf[route.view] || "home-btn";
-    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn", "pick-btn"].forEach(function (id) {
+    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn", "pick-btn", "dev-btn"].forEach(function (id) {
       var b = document.getElementById(id);
       if (b) b.classList.toggle("active", id === activeNav);
     });
@@ -600,6 +601,8 @@
       renderLogi(app);
     } else if (route.view === "pick") {
       renderPick(app, route.sub);
+    } else if (route.view === "dev") {
+      window.WmsDev.render(app, route.sub, { api: api, esc: esc, toast: showToast });
     } else {
       renderHome(app);
     }

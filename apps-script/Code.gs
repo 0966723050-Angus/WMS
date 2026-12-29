@@ -1489,6 +1489,62 @@ function logiClose_(body, me) {
 
 // ---------- 進入點 ----------
 
+// ---- 裝置構成表:雲端硬碟「裝置構成表」資料夾(與 ATK 專案履歷網站共用),一個專案一個 xlsx ----
+var DEV_FOLDER = '裝置構成表';
+var DEV_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function devFolder_() {
+  var it = DriveApp.getRootFolder().getFoldersByName(DEV_FOLDER);
+  return it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder(DEV_FOLDER);   // 不可放進「ATK」資料夾
+}
+
+// 只能存取這個資料夾裡的檔案
+function devFile_(id) {
+  var it = devFolder_().getFiles();
+  while (it.hasNext()) { var f = it.next(); if (f.getId() === String(id)) return f; }
+  return null;
+}
+
+function devList_() {
+  var it = devFolder_().getFiles(), files = [];
+  while (it.hasNext()) {
+    var f = it.next();
+    if (/\.xlsx$/i.test(f.getName())) files.push({ id: f.getId(), name: f.getName(), updated: f.getLastUpdated().getTime() });
+  }
+  files.sort(function (a, b) { return b.updated - a.updated; });
+  return { ok: true, files: files };
+}
+
+function devGet_(body) {
+  var f = devFile_(body.id);
+  if (!f) return { ok: false, error: '找不到檔案,請重新整理清單' };
+  return { ok: true, name: f.getName(), updated: f.getLastUpdated().getTime(), data: Utilities.base64Encode(f.getBlob().getBytes()) };
+}
+
+// 有 id:原檔更新內容(保留檔案 ID 與版本紀錄);沒有 id:新增。base = 讀取時的修改時間,不同代表別人先存過
+function devPut_(body) {
+  var name = String(body.name || '');
+  if (name && !/^[A-Z]{2}-\d{7}[^\\\/]{0,120}\.xlsx$/.test(name)) return { ok: false, error: '檔名格式不對' };
+  var data = String(body.data || '');
+  if (data.length > 7000000 || data.indexOf('UEsDB') !== 0) return { ok: false, error: '檔案不是 xlsx 或超過 5 MB' };
+  var bytes = Utilities.base64Decode(data);
+  if (!body.id) {
+    if (!name) return { ok: false, error: '缺少檔名' };
+    devFolder_().createFile(Utilities.newBlob(bytes, DEV_MIME, name));
+    return { ok: true };
+  }
+  var f = devFile_(body.id);
+  if (!f) return { ok: false, error: '找不到檔案,請重新整理清單' };
+  if (f.getLastUpdated().getTime() !== Number(body.base)) return { ok: false, error: '這個檔案剛被別人修改過,請重新整理後再改' };
+  var res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files/' + f.getId() + '?uploadType=media', {
+    method: 'patch', contentType: DEV_MIME, payload: bytes,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) return { ok: false, error: '儲存失敗(' + res.getResponseCode() + ')' };
+  if (name && name !== f.getName()) f.setName(name);
+  return { ok: true };
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -1647,6 +1703,9 @@ function doPost(e) {
         return { id: r.id, ts: r.ts, by: r.by, byName: displayName_(r.by), name: r.name, state: r.state, msg: r.msg, n: r.n };
       }) });
     }
+    if (action === 'dev_list') return json_(devList_());   // 裝置構成表:所有登入同仁都能用
+    if (action === 'dev_get') return json_(devGet_(body));
+    if (action === 'dev_put') return json_(devPut_(body));
     if (action === 'logi_list') return json_(logiList_());   // 物流事項:所有登入同仁都能用
     if (action === 'logi_add') return json_(logiAdd_(body, me));
     if (action === 'logi_delete') return json_(logiDelete_(body, me));
