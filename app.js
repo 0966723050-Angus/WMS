@@ -348,7 +348,11 @@
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* 不支援就略過 */ }   // 要求瀏覽器不要自動清掉登入資料
     updateUserUi();
     render();
-    loadData().then(render).catch(handleLoadError);
+    // 先用上次存在手機的資料出畫面(不等網路),再比對網站有沒有新版;沒有快取或解不開才照常下載
+    loadData(true).then(
+      function () { render(); checkDataUpdate(); },
+      function () { return loadData().then(render); }
+    ).catch(handleLoadError);
     refreshMe();
     startFailureWatch();
   }
@@ -5813,16 +5817,28 @@
 
   // ---------- Init ----------
 
-  function loadData() {
-    return fetch("data.enc?_=" + Date.now(), { cache: "no-store" })
+  // service worker 把下載過的 data.enc / cost.enc 存成不帶參數的網址
+  function fetchEnc(name, cached) {
+    if (!cached) return fetch(name + "?_=" + Date.now(), { cache: "no-store" });
+    if (!window.caches) return Promise.reject(new Error("no cache"));
+    return caches.match(new URL(name, location.href).href).then(function (res) {
+      if (!res) throw new Error("no cache");
+      return res;
+    });
+  }
+
+  function loadData(cached) {
+    return fetchEnc("data.enc", cached)
       .then(function (res) {
         if (!res.ok) throw new Error("HTTP " + res.status);
         var tag = dataTagOf(res);
+        if (cached && !tag) throw new Error("no tag");   // 沒有版本標記就無法比對新舊
         return res.arrayBuffer().then(function (buf) { return { buf: buf, tag: tag }; });
       })
       .then(function (r) {
         return decryptAny(r.buf, [session.key, session.keyPrev])
           .catch(function (err) {
+            if (cached) throw err;
             // 兩把都解不開:金鑰可能剛換過,先向伺服器取最新金鑰再試一次;仍不行才要求重新登入
             if (!err || err.name !== "OperationError") throw err;
             // 連不到伺服器就沒辦法判斷是不是換了金鑰(可能只是下載到壞檔),不登出
@@ -5848,15 +5864,16 @@
           var version = data.sourceUpdatedAt ? "(版本 " + data.sourceUpdatedAt + ")" : "";
           t.textContent = "資料來源: WMS.xlsx " + version + " · 頁面載入 " + new Date().toLocaleString("zh-Hant");
         }
-        return loadCosts();
+        return loadCosts(cached);
       });
   }
 
   // 單位成本另存 cost.enc,用 costKey 加密;只有「庫存單位成本」權限的人登入時才拿得到 costKey。
   // 沒權限、沒金鑰或讀取失敗時 state.costs = null,畫面就不顯示單位成本。
-  function loadCosts() {
+  function loadCosts(cached) {
     if (!session || !session.costKey || !can("cost")) { state.costs = null; return Promise.resolve(); }
-    return fetch("cost.enc?_=" + Date.now(), { cache: "no-store" })
+    return fetchEnc("cost.enc", cached)
+      .catch(function () { return fetchEnc("cost.enc"); })   // 改版後快取裡還沒有成本檔
       .then(function (res) {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.arrayBuffer();
