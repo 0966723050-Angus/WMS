@@ -771,7 +771,7 @@
     });
   }
 
-  // 首頁各專案右側:正式N(法定M) ;K筆製令。法定 = 裝置構成表有 Ass'y品號的列數;
+  // 首頁各專案右側:法定(紅):正式(藍):製令總數(黑)。法定 = 裝置構成表有 Ass'y品號的列數;
   // 正式 = 其中已開製令(製令的產品品號相同)的列數。沒有構成表的專案只顯示製令筆數。
   var asmByProject = {};   // 上次讀到的結果:回首頁先顯示,再背景更新
   function showAsmCounts(projects) {
@@ -783,7 +783,8 @@
         var made = {};
         p.orders.forEach(function (o) { made[String(o.productCode || "").trim().toUpperCase()] = true; });
         var formal = codes.filter(function (c) { return made[c]; }).length;
-        cards[i].querySelector(".badge-count").textContent = "正式" + formal + "(法定" + codes.length + ") ;" + p.orders.length + "筆製令";
+        cards[i].querySelector(".badge-count").innerHTML = '<span class="n-legal" title="法定">' + codes.length + '</span>:' +
+          '<span class="n-formal" title="正式">' + formal + '</span>:<span class="n-total" title="總數">' + p.orders.length + '</span>';
       });
     }
     paint();

@@ -1927,6 +1927,9 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
   color: var(--text-muted); font-size: 13.5px; font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.badge-count .n-legal { color: #e53935; }
+.badge-count .n-formal { color: var(--blue); }
+.badge-count .n-total { color: var(--text); }
 .project-list .chevron,
 .project-list .project-card-head:hover .chevron,
 .project-list .project-card.open .chevron {
