@@ -224,6 +224,32 @@
   function download(id) {
     return call("dev_get", { id: id }).then(function (res) { return { bytes: fromBase64(res.data), updated: res.updated }; });
   }
+  // 首頁用:{ 專案代號: [各列的 Ass'y品號] }。檔案沒改過就用上次解析的結果,不重新下載
+  var ASM_KEY = "wms-dev-asm";
+  function asmCodes() {
+    var cache = {};
+    try { cache = JSON.parse(localStorage.getItem(ASM_KEY)) || {}; } catch (e) { /* 壞掉就重抓 */ }
+    return list().then(function (files) {
+      var next = {}, out = {};
+      return files.reduce(function (chain, f) {
+        return chain.then(function () {
+          var hit = cache[f.id];
+          if (hit && hit.updated === f.updated) { next[f.id] = hit; out[f.code] = hit.codes; return; }
+          return download(f.id).then(function (d) {
+            var codes = [];
+            parse(d.bytes).forEach(function (s) {
+              s.rows.forEach(function (row) { var c = row.v.D.trim().toUpperCase(); if (c) codes.push(c); });
+            });
+            next[f.id] = { updated: f.updated, codes: codes };
+            out[f.code] = codes;
+          }).catch(function () { /* 這一個讀不到就不顯示,其他照常 */ });
+        });
+      }, Promise.resolve()).then(function () {
+        try { localStorage.setItem(ASM_KEY, JSON.stringify(next)); } catch (e) { /* 存不下就下次再抓 */ }
+        return out;
+      });
+    });
+  }
   function dirty() { return !!draft && Object.keys(draft.changes).length > 0; }
   function here(hash) { return location.hash === hash; }
 
@@ -419,6 +445,7 @@
   window.WmsDev = {
     parse: parse,
     apply: apply,
+    asmCodes: function (deps) { ui = deps; return asmCodes(); },
     render: function (app, code, deps) {
       ui = deps;
       if (code) renderDetail(app, code); else renderList(app);
