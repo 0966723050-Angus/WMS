@@ -2248,7 +2248,11 @@ select.logi-in { -webkit-appearance: menulist; appearance: auto; }
 .dev-actions { display: flex; gap: 8px; flex-shrink: 0; }
 a.project-card-head { text-decoration: none; color: inherit; }
 .dev-sheet { margin-bottom: 22px; }
-.dev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-bottom: 8px; }
+/* 捲動時固定:頁首 → 頁面標題/按鈕(.dev-top)→ 構成表資訊(.dev-head)→ 欄位標題列 */
+.dev-top { position: sticky; top: var(--header-height, 54px); z-index: 11; background: var(--bg); padding-bottom: 6px; }
+.dev-top .toolbar { position: static; }
+.dev-head { position: sticky; top: calc(var(--header-height, 54px) + var(--dev-top, 0px)); z-index: 10; background: var(--bg); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-bottom: 8px; }
+.dev-table thead th { position: sticky; top: calc(var(--header-height, 54px) + var(--dev-top, 0px) + var(--dev-head, 0px)); z-index: 9; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12); }
 .dev-table { border-collapse: collapse; width: 100%; table-layout: fixed; background: var(--surface); margin-bottom: 8px; }
 .dev-table th, .dev-table td { border: 1px solid var(--border); padding: 0; text-align: center; }
 .dev-table thead th { background: #f97316; color: #ffffff; font-weight: 800; font-size: 13px; padding: 7px 2px; }

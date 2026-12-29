@@ -196,7 +196,7 @@
   }
 
   // ---------- 畫面 ----------
-  var ui = null;           // { api, esc, toast }(由 app.js 傳入)
+  var ui = null;           // { api, esc, toast, canEdit }(由 app.js 傳入;canEdit = 可匯入/修改,伺服器也會檢查)
   var draft = null;        // { code, file, sheets, changes }:有未儲存修改時,離開再回來仍保留
   var query = "";
 
@@ -227,14 +227,18 @@
   function dirty() { return !!draft && Object.keys(draft.changes).length > 0; }
   function here(hash) { return location.hash === hash; }
 
+  function trackHeight(el, target, name) {
+    new ResizeObserver(function () { if (el.offsetHeight) target.style.setProperty(name, el.offsetHeight + "px"); }).observe(el);
+  }
+
   function renderList(app) {
     var hash = location.hash;
     var esc = ui.esc;
     app.innerHTML =
-      '<div class="page-title-row"><h1 class="page-title">裝置構成表<span class="sub" id="dev-count"></span></h1>' +
-        '<button type="button" class="btn btn-sm" id="dev-import">匯入</button>' +
-        '<input type="file" id="dev-file" accept=".xlsx" hidden /></div>' +
-      '<div class="toolbar"><div class="search-wrap"><input type="search" id="dev-search" placeholder="專案代號 / 專案名稱" autocomplete="off" value="' + esc(query) + '" /></div></div>' +
+      '<div class="dev-top"><div class="page-title-row"><h1 class="page-title">裝置構成表<span class="sub" id="dev-count"></span></h1>' +
+        (ui.canEdit ? '<button type="button" class="btn btn-sm" id="dev-import">匯入</button>' +
+          '<input type="file" id="dev-file" accept=".xlsx" hidden />' : '') + '</div>' +
+      '<div class="toolbar"><div class="search-wrap"><input type="search" id="dev-search" placeholder="專案代號 / 專案名稱" autocomplete="off" value="' + esc(query) + '" /></div></div></div>' +
       '<div class="project-list" id="dev-list"><div class="skeleton">載入清單中…</div></div>';
     var box = app.querySelector("#dev-list"), search = app.querySelector("#dev-search");
     var files = null;
@@ -246,7 +250,7 @@
       box.innerHTML = hit.map(function (f) {
         return '<div class="project-card"><a class="project-card-head" href="#/dev/' + encodeURIComponent(f.code) + '"><div class="project-card-main">' +
           '<span class="project-code-link">' + esc(f.code) + '</span><span class="project-name">' + esc(f.name) + '</span></div></a></div>';
-      }).join("") || '<div class="empty-state">' + (files.length ? "沒有符合的專案" : "還沒有裝置構成表,按右上「匯入」加入 Excel 檔") + '</div>';
+      }).join("") || '<div class="empty-state">' + (files.length ? "沒有符合的專案" : "還沒有裝置構成表" + (ui.canEdit ? ",按右上「匯入」加入 Excel 檔" : "")) + '</div>';
     }
     function load() {
       return list().then(function (r) { files = r; if (here(hash)) paint(); }, function (e) {
@@ -254,9 +258,10 @@
       });
     }
     search.addEventListener("input", function () { query = search.value; paint(); });
+    trackHeight(app.querySelector(".dev-top"), app, "--dev-top");
     var input = app.querySelector("#dev-file"), btn = app.querySelector("#dev-import");
-    btn.addEventListener("click", function () { input.click(); });
-    input.addEventListener("change", function () {
+    if (btn) btn.addEventListener("click", function () { input.click(); });
+    if (input) input.addEventListener("change", function () {
       var file = input.files[0];
       input.value = "";
       if (!file) return;
@@ -297,6 +302,7 @@
   function renderDetail(app, code) {
     var hash = location.hash;
     var head = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/dev">裝置構成表</a> / ' + ui.esc(code) + '</div>';
+    if (!ui.canEdit) draft = null; // 權限被拿掉:未儲存的修改不再保留
     if (dirty() && draft.code === code) { paintDetail(app, head); return; }
     app.innerHTML = head + '<div class="skeleton">下載資料中…</div>';
     list().then(function (files) {
@@ -314,12 +320,13 @@
 
   function paintDetail(app, head) {
     var d = draft, esc = ui.esc;
-    app.innerHTML = head +
+    app.innerHTML = '<div class="dev-top">' + head +
       '<div class="page-title-row"><h1 class="page-title">裝置構成表<span class="sub">' + esc(d.file.code + " " + d.file.name) + '</span></h1>' +
         '<div class="dev-actions"><button type="button" class="btn btn-sm btn-secondary" id="dev-export">匯出</button>' +
-        '<button type="button" class="btn btn-sm" id="dev-save">儲存</button></div></div>';
+        (ui.canEdit ? '<button type="button" class="btn btn-sm" id="dev-save">儲存</button>' : '') + '</div></div></div>';
+    trackHeight(app.querySelector(".dev-top"), app, "--dev-top");
     var save = app.querySelector("#dev-save"), exp = app.querySelector("#dev-export");
-    function mark() { save.disabled = !dirty(); save.textContent = "儲存"; }
+    function mark() { if (!save) return; save.disabled = !dirty(); save.textContent = "儲存"; }
 
     d.sheets.forEach(function (s) {
       var wrap = document.createElement("section");
@@ -344,6 +351,7 @@
           input.type = col === DATE_COL && (orig === "" || /^\d{4}-\d{2}-\d{2}$/.test(orig)) ? "date" : "text";
           input.setAttribute("aria-label", s.headers[i] + " 第 " + (r - 6) + " 列");
           input.value = ref in saved ? saved[ref] : orig;
+          input.readOnly = !ui.canEdit;
           input.addEventListener("input", function () {
             var cells = d.changes[s.name] || (d.changes[s.name] = {});
             saved = cells;
@@ -363,14 +371,15 @@
         if (used) addRow(r, {});
         return !used;
       });
-      more.hidden = !free.length;
+      more.hidden = !ui.canEdit || !free.length;
       more.addEventListener("click", function () { addRow(free.shift(), {}); more.hidden = !free.length; });
       app.appendChild(wrap);
+      trackHeight(wrap.querySelector(".dev-head"), wrap, "--dev-head");
     });
     mark();
 
     // 下載最新檔、只套用這次改過的儲存格再存回;期間有人先存過,伺服器會退回
-    save.addEventListener("click", function () {
+    if (save) save.addEventListener("click", function () {
       if (!dirty()) return;
       var sent = JSON.stringify(d.changes);
       save.disabled = true;

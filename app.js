@@ -156,9 +156,10 @@
     { key: "scan", label: "掃描(手機;收料需另開收料)" },
     { key: "sign_progs", label: "待簽核:編輯表單清單" },
     { key: "sign_del", label: "待簽核:刪除項目" },
-    { key: "logi_del", label: "物流:刪除項目" }
+    { key: "logi_del", label: "物流:刪除項目" },
+    { key: "dev_edit", label: "裝置構成表:匯入/修改" }
   ];
-  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false };
+  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false, dev_edit: false };
 
   function can(perm) { return !!(session && session.perms && session.perms[perm]); }
 
@@ -602,7 +603,7 @@
     } else if (route.view === "pick") {
       renderPick(app, route.sub);
     } else if (route.view === "dev") {
-      window.WmsDev.render(app, route.sub, { api: api, esc: esc, toast: showToast });
+      window.WmsDev.render(app, route.sub, { api: api, esc: esc, toast: showToast, canEdit: can("dev_edit") });
     } else {
       renderHome(app);
     }

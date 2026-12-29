@@ -109,9 +109,9 @@ function makeSession_(email) {
 // cost 庫存單位成本(有此權限才在 auth / me 回傳 COST_KEY,網頁才能解開 cost.enc)
 // 帳號記錄裡沒有 perms 的舊帳號 = 只有「儲位編輯」(維持原本能做的事)。主管理者(ADMIN_EMAIL)永遠全部權限。
 
-var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del', 'logi_del'];
+var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del', 'logi_del', 'dev_edit'];
 // 沒設定過的項目用預設值:儲位編輯、收料、標籤、掃描原本所有人都能用,所以舊帳號維持有這幾項
-var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false };
+var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false, dev_edit: false };
 
 // 單位成本金鑰:只給有 cost 權限的人
 function costKeyFor_(perms) {
@@ -1703,9 +1703,12 @@ function doPost(e) {
         return { id: r.id, ts: r.ts, by: r.by, byName: displayName_(r.by), name: r.name, state: r.state, msg: r.msg, n: r.n };
       }) });
     }
-    if (action === 'dev_list') return json_(devList_());   // 裝置構成表:所有登入同仁都能用
+    if (action === 'dev_list') return json_(devList_());   // 裝置構成表:看清單與匯出所有登入同仁都能用
     if (action === 'dev_get') return json_(devGet_(body));
-    if (action === 'dev_put') return json_(devPut_(body));
+    if (action === 'dev_put') {   // 匯入、修改才需要權限
+      if (!me.perms.dev_edit) return denied_('裝置構成表:匯入/修改');
+      return json_(devPut_(body));
+    }
     if (action === 'logi_list') return json_(logiList_());   // 物流事項:所有登入同仁都能用
     if (action === 'logi_add') return json_(logiAdd_(body, me));
     if (action === 'logi_delete') return json_(logiDelete_(body, me));
