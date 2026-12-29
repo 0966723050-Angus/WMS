@@ -184,6 +184,7 @@
 
   function setSession(s) {
     session = s;
+    if (!s && window.WmsDev) window.WmsDev.clearCache();
     lsSet(SESSION_KEY, s ? JSON.stringify(s) : null);
   }
 

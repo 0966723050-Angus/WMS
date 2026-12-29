@@ -212,17 +212,34 @@
     var m = /^([A-Z]{2}-\d{7})\s*(.*)\.xlsx$/i.exec(f.name);
     return m && { id: f.id, code: m[1].toUpperCase(), name: m[2], updated: f.updated };
   }
+  // 上次讀到的清單和檔案存在本機:開頁先顯示,再背景核對(Apps Script 一次要 1~4 秒)
+  var LIST_KEY = "wms-dev-list", FILE_KEY = "wms-dev-file:", MAX_CACHED = 1500000;
+  function getStored(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+  function setStored(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* 存不下就下次再抓 */ } }
+  function storeFile(id, updated, b64) {
+    if (b64.length <= MAX_CACHED) setStored(FILE_KEY + id, { updated: updated, data: b64 });
+    else localStorage.removeItem(FILE_KEY + id);
+  }
+  function clearCache() {   // 登出時清掉
+    Object.keys(localStorage).forEach(function (k) { if (k.indexOf("wms-dev-") === 0) localStorage.removeItem(k); });
+    draft = null;
+  }
   function list() {
     return call("dev_list").then(function (res) {
       var seen = {};
-      return res.files.map(fileInfo).filter(function (f) { // 伺服器已依修改時間新到舊:同代號取最新
+      var files = res.files.map(fileInfo).filter(function (f) { // 伺服器已依修改時間新到舊:同代號取最新
         if (!f || seen[f.code]) return false;
         return (seen[f.code] = true);
       }).sort(function (a, b) { return b.code.slice(3).localeCompare(a.code.slice(3)) || a.code.localeCompare(b.code); });
+      setStored(LIST_KEY, files);
+      return files;
     });
   }
   function download(id) {
-    return call("dev_get", { id: id }).then(function (res) { return { bytes: fromBase64(res.data), updated: res.updated }; });
+    return call("dev_get", { id: id }).then(function (res) {
+      storeFile(id, res.updated, res.data);
+      return { bytes: fromBase64(res.data), updated: res.updated };
+    });
   }
   // 首頁用:{ 專案代號: [各列的 Ass'y品號] }。檔案沒改過就用上次解析的結果,不重新下載
   var ASM_KEY = "wms-dev-asm";
@@ -234,13 +251,14 @@
       return files.reduce(function (chain, f) {
         return chain.then(function () {
           var hit = cache[f.id];
-          if (hit && hit.updated === f.updated) { next[f.id] = hit; out[f.code] = hit.codes; return; }
+          // 本機沒有檔案內容時也下載一次:之後點進構成表就不用等
+          if (hit && hit.updated === f.updated && (hit.big || getStored(FILE_KEY + f.id))) { next[f.id] = hit; out[f.code] = hit.codes; return; }
           return download(f.id).then(function (d) {
             var codes = [];
             parse(d.bytes).forEach(function (s) {
               s.rows.forEach(function (row) { var c = row.v.D.trim().toUpperCase(); if (c) codes.push(c); });
             });
-            next[f.id] = { updated: f.updated, codes: codes };
+            next[f.id] = { updated: f.updated, codes: codes, big: !getStored(FILE_KEY + f.id) };
             out[f.code] = codes;
           }).catch(function () { /* 這一個讀不到就不顯示,其他照常 */ });
         });
@@ -267,7 +285,7 @@
       '<div class="toolbar"><div class="search-wrap"><input type="search" id="dev-search" placeholder="專案代號 / 專案名稱" autocomplete="off" value="' + esc(query) + '" /></div></div></div>' +
       '<div class="project-list" id="dev-list"><div class="skeleton">載入清單中…</div></div>';
     var box = app.querySelector("#dev-list"), search = app.querySelector("#dev-search");
-    var files = null;
+    var files = getStored(LIST_KEY);
     function paint() {
       if (!files) return;
       var q = query.trim().toLowerCase();
@@ -280,7 +298,9 @@
     }
     function load() {
       return list().then(function (r) { files = r; if (here(hash)) paint(); }, function (e) {
-        if (here(hash)) box.innerHTML = '<div class="empty-state">' + esc(e.message) + '</div>';
+        if (!here(hash)) return;
+        if (files) ui.toast(e.message);
+        else box.innerHTML = '<div class="empty-state">' + esc(e.message) + '</div>';
       });
     }
     search.addEventListener("input", function () { query = search.value; paint(); });
@@ -297,6 +317,7 @@
         .catch(function (e) { ui.toast(e.message); })
         .then(function () { btn.disabled = false; btn.textContent = "匯入"; });
     });
+    paint();
     load();
   }
 
@@ -318,6 +339,7 @@
         if (warns.length && !window.confirm(warns.join("\n") + "\n\n要匯入嗎?")) return "";
         return call("dev_put", { id: old ? old.id : "", base: old ? old.updated : 0, name: name, data: toBase64(new Uint8Array(buf)) })
           .then(function () {
+            if (old) localStorage.removeItem(FILE_KEY + old.id);
             if (draft && draft.code === code) draft = null;
             return "已匯入 " + code + "(" + sheets.length + " 張構成表)";
           });
@@ -330,17 +352,30 @@
     var head = '<div class="breadcrumb"><a href="#/">首頁</a> / <a href="#/dev">裝置構成表</a> / ' + ui.esc(code) + '</div>';
     if (!ui.canEdit) draft = null; // 權限被拿掉:未儲存的修改不再保留
     if (dirty() && draft.code === code) { paintDetail(app, head); return; }
-    app.innerHTML = head + '<div class="skeleton">下載資料中…</div>';
+    var shown = null;   // 畫面上這份的檔案版本
+    function find(files) { return (files || []).filter(function (f) { return f.code === code; })[0]; }
+    function show(file, bytes, updated) {
+      draft = { code: code, file: file, sheets: parse(bytes), changes: {} };
+      shown = updated;
+      paintDetail(app, head);
+    }
+    var cachedFile = find(getStored(LIST_KEY)), stored = cachedFile && getStored(FILE_KEY + cachedFile.id);
+    if (stored) {
+      try { show(cachedFile, fromBase64(stored.data), stored.updated); } catch (e) { shown = null; }
+    }
+    if (shown === null) app.innerHTML = head + '<div class="skeleton">下載資料中…</div>';
     list().then(function (files) {
-      var file = files.filter(function (f) { return f.code === code; })[0];
+      var file = find(files);
       if (!file) throw new Error("沒有 " + code + " 的裝置構成表");
+      if (shown === file.updated) return;
       return download(file.id).then(function (d) {
-        if (!here(hash)) return;
-        draft = { code: code, file: file, sheets: parse(d.bytes), changes: {} };
-        paintDetail(app, head);
+        // 已經開始改字就不重畫;儲存時本來就是套用到最新檔
+        if (here(hash) && !(dirty() && draft.code === code)) show(file, d.bytes, d.updated);
       });
     }).catch(function (e) {
-      if (here(hash)) app.innerHTML = head + '<div class="empty-state">' + ui.esc(e.message) + '</div>';
+      if (!here(hash)) return;
+      if (shown !== null) ui.toast(e.message);
+      else app.innerHTML = head + '<div class="empty-state">' + ui.esc(e.message) + '</div>';
     });
   }
 
@@ -413,6 +448,7 @@
       download(d.file.id).then(function (latest) {
         var out = apply(latest.bytes, JSON.parse(sent));
         return call("dev_put", { id: d.file.id, base: latest.updated, data: toBase64(out) }).then(function () {
+          storeFile(d.file.id, 0, toBase64(out));   // 下次開頁先看到剛存的內容,再向伺服器核對
           ui.toast("已儲存");
           if (JSON.stringify(d.changes) !== sent) return; // 儲存中又改了字:保留畫面與修改
           d.sheets = parse(out);
@@ -445,6 +481,7 @@
   window.WmsDev = {
     parse: parse,
     apply: apply,
+    clearCache: clearCache,
     asmCodes: function (deps) { ui = deps; return asmCodes(); },
     render: function (app, code, deps) {
       ui = deps;
