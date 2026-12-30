@@ -771,7 +771,7 @@
     });
   }
 
-  function devDeps() { return { api: api, esc: esc, toast: showToast, canEdit: can("dev_edit") }; }
+  function devDeps() { return { api: api, esc: esc, toast: showToast, canEdit: can("dev_edit"), projects: (state.data && state.data.projects) || [] }; }
 
   function renderHome(app) {
     var projects = state.data.projects;

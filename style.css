@@ -1927,6 +1927,9 @@ table.data-table td:nth-child(5), table.data-table td:nth-child(7), table.data-t
   color: var(--text-muted); font-size: 13.5px; font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.dev-mo { font-size: 13.5px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.dev-mo .n-plan { color: #e53935; }
+.dev-mo .n-actual { color: var(--blue); }
 .project-list .chevron,
 .project-list .project-card-head:hover .chevron,
 .project-list .project-card.open .chevron {

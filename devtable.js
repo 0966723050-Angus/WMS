@@ -241,6 +241,39 @@
       return { bytes: fromBase64(res.data), updated: res.updated };
     });
   }
+  // 清單用:{ 專案代號: [各列的產品品號] }。檔案沒改過就用上次解析的結果,不重新下載
+  var ASM_KEY = "wms-dev-asm";
+  function asmCodes(files) {
+    var cache = getStored(ASM_KEY) || {}, next = {}, out = {};
+    return files.reduce(function (chain, f) {
+      return chain.then(function () {
+        var hit = cache[f.id];
+        // 本機沒有檔案內容時也下載一次:之後點進構成表就不用等
+        if (hit && hit.updated === f.updated && (hit.big || getStored(FILE_KEY + f.id))) { next[f.id] = hit; out[f.code] = hit.codes; return; }
+        return download(f.id).then(function (d) {
+          var codes = [];
+          parse(d.bytes).forEach(function (s) {
+            s.rows.forEach(function (row) { var c = row.v.D.trim().toUpperCase(); if (c) codes.push(c); });
+          });
+          next[f.id] = { updated: f.updated, codes: codes, big: !getStored(FILE_KEY + f.id) };
+          out[f.code] = codes;
+        }).catch(function () { /* 這一個讀不到就不顯示,其他照常 */ });
+      });
+    }, Promise.resolve()).then(function () {
+      setStored(ASM_KEY, next);
+      return out;
+    });
+  }
+  // 表定 = 構成表有產品品號的列數;實際 = 其中該專案已開製令(製令的產品品號相同)的列數
+  function countHtml(f, codes) {
+    var made = {};
+    ui.projects.forEach(function (p) {
+      if (p.code.toUpperCase() !== f.code) return;
+      p.orders.forEach(function (o) { made[String(o.productCode || "").trim().toUpperCase()] = true; });
+    });
+    var actual = codes.filter(function (c) { return made[c]; }).length;
+    return '<div class="project-meta"><span class="dev-mo">製令: <span class="n-plan">表定' + codes.length + '</span> <span class="n-actual">實際' + actual + '</span></span></div>';
+  }
   function dirty() { return !!draft && Object.keys(draft.changes).length > 0; }
   function here(hash) { return location.hash === hash; }
 
@@ -258,7 +291,8 @@
       '<div class="toolbar"><div class="search-wrap"><input type="search" id="dev-search" placeholder="專案代號 / 專案名稱" autocomplete="off" value="' + esc(query) + '" /></div></div></div>' +
       '<div class="project-list" id="dev-list"><div class="skeleton">載入清單中…</div></div>';
     var box = app.querySelector("#dev-list"), search = app.querySelector("#dev-search");
-    var files = getStored(LIST_KEY);
+    var files = getStored(LIST_KEY), asm = {}, saved = getStored(ASM_KEY) || {};
+    (files || []).forEach(function (f) { if (saved[f.id]) asm[f.code] = saved[f.id].codes; });
     function paint() {
       if (!files) return;
       var q = query.trim().toLowerCase();
@@ -266,11 +300,16 @@
       app.querySelector("#dev-count").textContent = "共 " + files.length + " 個專案";
       box.innerHTML = hit.map(function (f) {
         return '<div class="project-card"><a class="project-card-head" href="#/dev/' + encodeURIComponent(f.code) + '"><div class="project-card-main">' +
-          '<span class="project-code-link">' + esc(f.code) + '</span><span class="project-name">' + esc(f.name) + '</span></div></a></div>';
+          '<span class="project-code-link">' + esc(f.code) + '</span><span class="project-name">' + esc(f.name) + '</span></div>' +
+          (asm[f.code] ? countHtml(f, asm[f.code]) : '') + '</a></div>';
       }).join("") || '<div class="empty-state">' + (files.length ? "沒有符合的專案" : "還沒有裝置構成表" + (ui.canEdit ? ",按右上「匯入」加入 Excel 檔" : "")) + '</div>';
     }
     function load() {
-      return list().then(function (r) { files = r; if (here(hash)) paint(); }, function (e) {
+      return list().then(function (r) {
+        files = r;
+        if (here(hash)) paint();
+        asmCodes(r).then(function (m) { asm = m; if (here(hash)) paint(); });
+      }, function (e) {
         if (!here(hash)) return;
         if (files) ui.toast(e.message);
         else box.innerHTML = '<div class="empty-state">' + esc(e.message) + '</div>';
