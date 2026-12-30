@@ -2275,3 +2275,6 @@ a.project-card-head { text-decoration: none; color: inherit; }
   .dev-table td::before { content: attr(data-label); font-size: 12px; color: var(--text-muted); }
   .dev-table input { border-bottom: 1px solid var(--border); text-align: left; font-size: 16px; padding: 4px 2px; }
 }
+
+/* 庫存查詢會列出全部結果(可能上千張):畫面外的卡片不排版,打字才不會卡 */
+.storage-list .material-card { content-visibility: auto; contain-intrinsic-size: auto 130px; }

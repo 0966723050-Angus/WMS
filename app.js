@@ -2740,7 +2740,6 @@
 
   var storageQuery = "";
   var storageSelected = {}; // 勾選要合計的庫存項目(storageKey -> true);改關鍵字就清空
-  var STORAGE_MAX_SHOW = 100; // 關鍵字太短時結果可能上千筆,只顯示前 100 筆
   var PENDING_KEY = "wms_pending_edits";
   var PENDING_TTL_MS = 24 * 60 * 60 * 1000;
   var serverPending = {}; // row -> 尚未寫入 Excel 的修改(來自 Apps Script 中繼)
@@ -2962,7 +2961,7 @@
     document.body.appendChild(modal);
   }
 
-  // 把目前查詢到的全部結果(不受畫面只顯示前幾筆的限制)下載成 Excel
+  // 把目前查詢到的全部結果下載成 Excel
   function exportStorageToExcel() {
     var results = storageMatches();
     if (!results || !results.length) return;
@@ -3011,15 +3010,7 @@
       return;
     }
 
-    var total = results.length;
-    var truncated = total > STORAGE_MAX_SHOW;
-    if (truncated) results = results.slice(0, STORAGE_MAX_SHOW);
-
-    if (countEl) {
-      countEl.textContent = truncated
-        ? "符合 " + total + " 筆,僅顯示前 " + STORAGE_MAX_SHOW + " 筆,請輸入更完整的關鍵字縮小範圍"
-        : "顯示 " + total + " / " + rows.length + " 筆物料";
-    }
+    if (countEl) countEl.textContent = "顯示 " + results.length + " / " + rows.length + " 筆物料";
 
     if (!results.length) {
       container.innerHTML = '<div class="empty-state">查無符合的物料</div>';
