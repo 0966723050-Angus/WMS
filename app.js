@@ -771,26 +771,6 @@
     });
   }
 
-  // 首頁各專案右側:法定(紅):正式(藍):製令總數(黑)。法定 = 裝置構成表有 Ass'y品號的列數;
-  // 正式 = 其中已開製令(製令的產品品號相同)的列數。沒有構成表的專案只顯示製令筆數。
-  var asmByProject = {};   // 上次讀到的結果:回首頁先顯示,再背景更新
-  function showAsmCounts(projects) {
-    function paint() {
-      var cards = document.querySelectorAll("#project-list .project-card");
-      projects.forEach(function (p, i) {
-        var codes = asmByProject[p.code];
-        if (!codes || !cards[i]) return;
-        var made = {};
-        p.orders.forEach(function (o) { made[String(o.productCode || "").trim().toUpperCase()] = true; });
-        var formal = codes.filter(function (c) { return made[c]; }).length;
-        cards[i].querySelector(".badge-count").innerHTML = '<span class="n-legal" title="法定">' + codes.length + '</span>:' +
-          '<span class="n-formal" title="正式">' + formal + '</span>:<span class="n-total" title="總數">' + p.orders.length + '</span>';
-      });
-    }
-    paint();
-    window.WmsDev.asmCodes(devDeps()).then(function (map) { asmByProject = map; paint(); }, function () { /* 讀不到就維持原顯示 */ });
-  }
-
   function devDeps() { return { api: api, esc: esc, toast: showToast, canEdit: can("dev_edit") }; }
 
   function renderHome(app) {
@@ -828,7 +808,6 @@
     });
 
     fillProjectList(document.getElementById("project-list"), projects);
-    showAsmCounts(projects);
 
     renderHomeResults(); // 回到首頁時若還有搜尋關鍵字,直接顯示結果
   }
