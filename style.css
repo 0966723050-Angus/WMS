@@ -791,7 +791,18 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 .pick-detail input[type="search"] { height: 38px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 16px; }
 .pick-detail .pickd-qty { max-width: 110px; }
 .pick-detail .pickd-note { min-width: 160px; }
-@media (max-width: 720px) { .lbl-table.pick-detail tbody td.c-pnote { grid-column: 1 / -1; } }
+.pick-detail .pickd-ok { display: none; }
+/* 手機:不用卡片,同首頁的分隔線列表 */
+@media (max-width: 720px) {
+  .lbl-table.pick-detail tbody { border-top: 1px solid var(--border-strong); }
+  .lbl-table.pick-detail tbody tr { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: 12px 2px; margin: 0; }
+  .lbl-table.pick-detail tbody td[data-k="材料品號"] { font-size: 16px; font-weight: 700; color: var(--blue); }
+  .lbl-table.pick-detail tbody td.c-name, .lbl-table.pick-detail tbody td.c-spec { color: var(--text-muted); }
+  .lbl-table.pick-detail tbody td.c-pnote { grid-column: 1 / -1; }
+  .lbl-table.pick-detail input.pickd-qty { width: 55px; padding: 0 3px; appearance: textfield; -moz-appearance: textfield; }
+  .pick-detail .pickd-qty::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .pick-detail .pickd-ok { display: inline-block; height: 38px; min-height: 0; margin-left: 6px; padding: 0 12px; white-space: nowrap; vertical-align: top; }
+}
 .pick-detail tr[hidden] { display: none !important; }
 .pick-detail .pickd-st { font-weight: 800; }
 .pick-detail .pickd-st[data-st="完成"] { color: var(--brand); }

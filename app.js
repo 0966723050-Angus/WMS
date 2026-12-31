@@ -5146,7 +5146,8 @@
           '<td class="c-name" data-k="品名">' + esc(r.materialName) + '</td><td class="c-spec" data-k="規格">' + esc(r.spec) + '</td>' +
           '<td data-k="材料型態">' + esc(r.materialType) + '</td><td data-k="廠商">' + esc(joinLines(r.vendors)) + '</td>' +
           '<td data-k="需領用量">' + fmtNum(r.needQty) + '</td>' +
-          '<td data-k="已集貨量"><input type="number" class="pickd-qty" min="0" step="any" inputmode="decimal" disabled aria-label="已集貨量 ' + esc(r.materialCode) + '" /></td>' +
+          '<td data-k="已集貨量"><input type="number" class="pickd-qty" min="0" step="any" inputmode="decimal" disabled aria-label="已集貨量 ' + esc(r.materialCode) + '" />' +
+          '<button type="button" class="btn pickd-ok" disabled aria-label="確認已集貨量 ' + esc(r.materialCode) + '">確認</button></td>' +
           '<td data-k="狀態" class="pickd-st"></td>' +
           '<td class="c-pnote" data-k="備註"><input type="text" class="pickd-note" maxlength="200" disabled aria-label="備註 ' + esc(r.materialCode) + '" /></td></tr>';
       }).join("") : '<tr><td colspan="10" class="lbl-empty">這張製令沒有物料明細</td></tr>') +
@@ -5191,6 +5192,15 @@
       });
     });
 
+    // 手機「確認」鍵:帶入需領用量,走同一個 change 儲存流程
+    body.addEventListener("click", function (e) {
+      var btn = e.target.closest(".pickd-ok");
+      if (!btn) return;
+      var input = btn.previousElementSibling;
+      input.value = rows[btn.closest("tr").getAttribute("data-i")].needQty;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
     function saveNote(input, r, key) {
       var v = input.value.trim(), old = notes[key] || "";
       notes[key] = v;
@@ -5212,6 +5222,7 @@
         var input = tr.querySelector(".pickd-qty");
         setInput(input, rows[tr.getAttribute("data-i")]);
         input.disabled = false;
+        tr.querySelector(".pickd-ok").disabled = false;
         var note = tr.querySelector(".pickd-note");
         note.value = notes[pickKey(rows[tr.getAttribute("data-i")])] || "";
         note.disabled = !res.notes; // 後端沒回備註欄位就不開放,避免備註被當成清除數量
