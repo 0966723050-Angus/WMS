@@ -2307,6 +2307,8 @@ table.stk-table th { white-space: nowrap; }
 table.stk-table td.stk-spec { text-align: left; }
 table.stk-table td.stk-code { white-space: nowrap; }
 .stk-cnt { width: 90px; text-align: center; font: inherit; }
+.stk-fill { margin-left: 6px; white-space: nowrap; }
+.stk-cnt + .stk-fill { vertical-align: middle; }
 .stk-note { width: 100%; min-width: 80px; font: inherit; }
 .stk-ok { font-weight: 700; }
 table.stk-table td.stk-over { color: var(--blue); font-weight: 700; }
@@ -2322,4 +2324,7 @@ table.stk-table td.stk-short { color: #e53935; font-weight: 700; }
   table.stk-table td, table.stk-table td.stk-code { display: flex; align-items: center; gap: 8px; border: none; padding: 3px 0; text-align: left; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
   .stk-table td::before { content: attr(data-label); flex: none; width: 62px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
   .stk-cnt, .stk-note { flex: 1; width: auto; min-width: 0; height: 34px; text-align: left; }
+  .stk-table input.stk-cnt { flex: none; width: 55px; padding: 0 3px; font-weight: 400; appearance: textfield; -moz-appearance: textfield; }
+  .stk-table input.stk-cnt::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .stk-fill { margin-left: 0; height: 34px; min-height: 0; }
 }

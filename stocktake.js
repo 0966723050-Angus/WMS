@@ -110,7 +110,7 @@
       '<div class="page-title-sticky stk-head"><div><h1 class="page-title">' + ui.esc(task.title) + '</h1>' +
         '<div class="stk-sub">期限:' + dueText(task.due) +
         (task.doneAt ? ' · ' + ui.esc(task.doneByName) + ' 已於 ' + new Date(task.doneAt).toLocaleDateString("zh-TW") + ' 確認完成' : '') + '</div></div>' +
-        (editable ? '<button type="button" class="btn stk-confirm">盤點確認</button>' : '') + '</div>' +
+        (editable ? '<button type="button" class="btn btn-sm stk-confirm">盤點結束</button>' : '') + '</div>' +
       '<div class="toolbar"><div class="search-wrap"><input type="search" class="stk-f-code" placeholder="篩選品號" aria-label="篩選品號" autocomplete="off"></div>' +
         '<select class="stk-f-res" aria-label="篩選盤點結果"><option value="">盤點結果:全部</option><option>正確</option><option>盤盈</option><option>盤虧</option><option>未盤點</option></select>' +
         '<span class="stk-count"></span></div>' +
@@ -119,7 +119,7 @@
         var r = result(it.q, it.cnt);
         return '<tr data-i="' + i + '">' + cell("料號", "stk-code", ui.esc(it.c)) + cell("品名", "", ui.esc(it.n)) + cell("規格", "stk-spec", ui.esc(it.s)) +
           cell("庫存數量", "stk-num", it.q) +
-          cell("盤點數量", "stk-num", editable ? '<input type="number" class="stk-cnt" min="0" step="any" inputmode="decimal" aria-label="盤點數量 ' + ui.esc(it.c) + '" value="' + (it.cnt === null ? "" : it.cnt) + '">' : (it.cnt === null ? "" : it.cnt)) +
+          cell("盤點數量", "stk-num", editable ? '<input type="number" class="stk-cnt" min="0" step="any" inputmode="decimal" aria-label="盤點數量 ' + ui.esc(it.c) + '" value="' + (it.cnt === null ? "" : it.cnt) + '"><button type="button" class="btn btn-sm stk-fill" aria-label="正確 ' + ui.esc(it.c) + '">正確</button>' : (it.cnt === null ? "" : it.cnt)) +
           cell("盤點結果", "stk-res " + (CLS[r] || ""), r) +
           cell("備註", "", editable ? '<input type="text" class="stk-note" maxlength="200" aria-label="備註 ' + ui.esc(it.c) + '" value="' + ui.esc(it.note) + '">' : ui.esc(it.note)) + '</tr>';
       }).join("") + '</tbody></table></div>';
@@ -155,6 +155,14 @@
       }
       (pending[task.id] = pending[task.id] || {})[it.c] = { c: it.c, cnt: it.cnt, note: it.note, q: it.q };
       flush().catch(function (err) { ui.toast("儲存失敗:" + err.message); });
+    });
+    // 「正確」鍵:帶入庫存數量,走同一個 change 儲存流程
+    app.querySelector(".stk-table").addEventListener("click", function (e) {
+      var btn = e.target.closest(".stk-fill");
+      if (!btn) return;
+      var input = btn.previousElementSibling;
+      input.value = items[btn.closest("tr").getAttribute("data-i")].q;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
     });
     // 編輯中不重新套用篩選(剛填的列不要當場消失),只更新已盤筆數
     function filterCountOnly() {
