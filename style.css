@@ -167,9 +167,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
   width: auto;
   flex-shrink: 0;
   object-fit: contain;
-  background: transparent; /* 與標題列同色(不再用白底) */
+  background: #fff; /* 白底讓藍色 logo 清楚 */
   border-radius: 8px;
-  padding: 0 2px;
+  padding: 2px 4px;
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .brand-title {
@@ -191,7 +191,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 /* 電腦版(寬螢幕):標題放大並在標題列正中央,Logo 靠左 */
 @media (min-width: 768px) {
   .brand { position: relative; justify-content: center; padding: 8px 24px; }
-  .brand-logo { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); height: 54px; padding: 0 4px; }
+  .brand-logo { position: absolute; left: 24px; top: 50%; transform: translateY(-50%); height: 54px; padding: 3px 6px; }
   .brand-text { align-items: center; text-align: center; }
   .brand-title { font-size: 36px; letter-spacing: 0.6px; line-height: 1.2; }
 }
