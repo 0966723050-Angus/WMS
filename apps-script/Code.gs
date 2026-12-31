@@ -109,9 +109,9 @@ function makeSession_(email) {
 // cost 庫存單位成本(有此權限才在 auth / me 回傳 COST_KEY,網頁才能解開 cost.enc)
 // 帳號記錄裡沒有 perms 的舊帳號 = 只有「儲位編輯」(維持原本能做的事)。主管理者(ADMIN_EMAIL)永遠全部權限。
 
-var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del', 'logi_del', 'dev_edit'];
+var PERM_KEYS = ['admin', 'edit', 'receive', 'ret', 'erp_receipt', 'erp_return', 'erp_issue', 'erp_sign', 'erp_wms', 'erp_mo', 'erp_po', 'erp_sales', 'erp_co', 'erp_inv', 'cost', 'label', 'scan', 'sign_progs', 'sign_del', 'logi_del', 'dev_edit', 'stk_lead', 'stk_owner'];
 // 沒設定過的項目用預設值:儲位編輯、收料、標籤、掃描原本所有人都能用,所以舊帳號維持有這幾項
-var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false, dev_edit: false };
+var PERM_DEFAULTS = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_issue: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false, dev_edit: false, stk_lead: false, stk_owner: false };
 
 // 單位成本金鑰:只給有 cost 權限的人
 function costKeyFor_(perms) {
@@ -1487,6 +1487,127 @@ function logiClose_(body, me) {
   return { ok: true };
 }
 
+// ---------- 庫存盤點:每月 1 日 EL- 月盤、每年 1/1 與 7/1 ML- 季盤(分兩季) ----------
+// 一個盤點項目一個 JSON 檔(雲端根目錄「庫存盤點」資料夾);索引放指令碼屬性 STK_INDEX。
+// 清單由電腦端(apply_edits → stocktake_jobs.py,讀 WMS.xlsx「庫存物料」)產生;完成的項目只標記,永不刪除。
+var STK_INDEX_KEY = 'STK_INDEX';   // { id: {due, n, counted, doneAt, doneBy, mailed, file} }
+var STK_START = '2027-01';
+var STK_MAIL_URL = 'https://0966723050-angus.github.io/WMS/#/stk';
+
+function stkToday_() { return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd'); }
+function stkIndex_() { return readJson_(STK_INDEX_KEY) || {}; }
+function stkSaveIndex_(x) { props_().setProperty(STK_INDEX_KEY, JSON.stringify(x)); }
+function stkTitle_(id) {
+  var m = id.split('-');
+  return m[0] === 'M' ? m[1] + '/' + m[2] + ' 月度盤點' : m[1] + ' Q' + m[2] + ' 季度盤點';
+}
+function stkDueDate_(id) {
+  var m = id.split('-'), y = Number(m[1]), month = m[0] === 'M' ? Number(m[2]) : Number(m[2]) * 3;
+  return Utilities.formatDate(new Date(Date.UTC(y, month, 0)), 'UTC', 'yyyy-MM-dd');   // 該月最後一天
+}
+// 今天應該存在、但還沒產生的項目
+function stkNeed_(today, index) {
+  var ym = today.slice(0, 7), y = ym.slice(0, 4);
+  if (ym < STK_START) return [];
+  var ids = ['M-' + ym].concat(Number(ym.slice(5)) <= 6 ? ['Q-' + y + '-1', 'Q-' + y + '-2'] : ['Q-' + y + '-3', 'Q-' + y + '-4']);
+  return ids.filter(function (id) { return !index[id]; });
+}
+function stkFolder_() {
+  var it = DriveApp.getRootFolder().getFoldersByName('庫存盤點');
+  return it.hasNext() ? it.next() : DriveApp.getRootFolder().createFolder('庫存盤點');   // 不可放進「ATK」資料夾
+}
+function stkRead_(meta) { return JSON.parse(DriveApp.getFileById(meta.file).getBlob().getDataAsString('UTF-8')); }
+
+// 電腦端送上清單(sync key);已存在的項目不覆蓋
+function stkGen_(body) {
+  var id = String(body.id || ''), index = stkIndex_();
+  if (stkNeed_(stkToday_(), index).indexOf(id) < 0) return { ok: true, skipped: true };
+  var items = (Array.isArray(body.items) ? body.items : []).map(function (r) {
+    return { c: clip_(r[0], 40), n: clip_(r[1], 80), s: clip_(r[2], 120), q: Number(r[3]) || 0, cnt: null, note: '' };
+  });
+  if (!items.length) return { ok: false, error: '清單是空的' };
+  var f = stkFolder_().createFile('盤點-' + id + '.json', JSON.stringify(items), 'application/json');
+  index[id] = { due: stkDueDate_(id), n: items.length, counted: 0, doneAt: 0, doneBy: '', mailed: 0, file: f.getId() };
+  stkSaveIndex_(index);
+  return { ok: true };
+}
+
+function stkView_(id, meta) {
+  return { id: id, title: stkTitle_(id), due: meta.due, n: meta.n, counted: meta.counted,
+           doneAt: meta.doneAt, doneByName: meta.doneBy ? displayName_(meta.doneBy) : '' };
+}
+function stkCanEdit_(me) { return !!(me.perms.stk_lead || me.perms.stk_owner); }
+
+function stkList_() {
+  var index = stkIndex_();
+  return { ok: true, tasks: Object.keys(index).sort().map(function (id) { return stkView_(id, index[id]); }) };
+}
+function stkGet_(body) {
+  var id = String(body.id || ''), meta = stkIndex_()[id];
+  if (!meta) return { ok: false, error: '找不到這個盤點項目' };
+  return { ok: true, task: stkView_(id, meta), items: stkRead_(meta) };
+}
+// rows: [{c, cnt(null=清空), note, q(填寫當下的庫存數量)}],只改有送來的料號
+function stkSave_(body, me) {
+  if (!stkCanEdit_(me)) return { ok: false, error: '您沒有「盤點」的編輯權限' };
+  var id = String(body.id || ''), index = stkIndex_(), meta = index[id];
+  if (!meta) return { ok: false, error: '找不到這個盤點項目' };
+  if (meta.doneAt) return { ok: false, error: '這個盤點已確認完成,不可修改' };
+  var items = stkRead_(meta), by = {};
+  items.forEach(function (it) { by[it.c] = it; });
+  (Array.isArray(body.rows) ? body.rows : []).forEach(function (r) {
+    var it = by[String(r && r.c)];
+    if (!it) return;
+    var cnt = (r.cnt === null || r.cnt === '') ? null : Number(r.cnt);
+    if (cnt !== null && !(cnt >= 0 && cnt < 1e9)) return;
+    var q = Number(r.q);
+    if (cnt !== it.cnt && isFinite(q)) it.q = q;   // 改盤點數量時記下當下庫存;只改備註不動
+    it.cnt = cnt;
+    it.note = clip_(r.note, 200);
+    it.by = me.email;
+    it.at = Date.now();
+  });
+  DriveApp.getFileById(meta.file).setContent(JSON.stringify(items));
+  meta.counted = items.filter(function (it) { return it.cnt !== null; }).length;
+  stkSaveIndex_(index);
+  return { ok: true, counted: meta.counted };
+}
+function stkConfirm_(body, me) {
+  if (!stkCanEdit_(me)) return { ok: false, error: '您沒有「盤點」的編輯權限' };
+  var id = String(body.id || ''), index = stkIndex_(), meta = index[id];
+  if (!meta) return { ok: false, error: '找不到這個盤點項目' };
+  if (meta.doneAt) return { ok: true };
+  var left = stkRead_(meta).filter(function (it) { return it.cnt === null; }).length;
+  if (left) return { ok: false, error: '還有 ' + left + ' 項沒填盤點數量,不能確認' };
+  meta.doneAt = Date.now();
+  meta.doneBy = me.email;
+  stkSaveIndex_(index);
+  return { ok: true };
+}
+
+// 逾期通知:期限隔天起,每個項目寄一次給盤點負責人,副本 WMS 主管
+function stkMail_() {
+  var index = stkIndex_(), today = stkToday_();
+  var late = Object.keys(index).filter(function (id) { var m = index[id]; return !m.doneAt && !m.mailed && today > m.due; });
+  if (!late.length) return;
+  var users = listUsers_().filter(function (u) { return u.enabled; });
+  var pick = function (k) { return users.filter(function (u) { return u.perms[k]; }).map(function (u) { return u.email; }); };
+  var to = pick('stk_owner'), cc = pick('stk_lead');
+  if (!to.length) { to = cc; cc = []; }
+  if (!to.length) return;   // 還沒指定任何人:先不標記,指定後就會寄
+  late.forEach(function (id) {
+    var m = id.split('-');
+    var name = m[0] === 'M' ? m[1] + '-' + m[2] + ' 月度盤點' : m[1] + ' Q' + m[2] + ' 季度盤點';
+    var subject = name.replace('月度盤點', '月度盤點逾時通知').replace('季度盤點', '季度盤點逾時通知');
+    MailApp.sendEmail({ to: to.join(','), cc: cc.join(','), subject: subject,
+      body: '系統檢知到' + name + '尚未完成,已逾時。\n系統已同步抄送主管,請盡速完成盤點。\n\n' + STK_MAIL_URL });
+    index[id].mailed = Date.now();
+    stkSaveIndex_(index);
+  });
+}
+// 在 Apps Script 編輯器手動執行一次,授權寄信權限
+function authorizeMail() { return MailApp.getRemainingDailyQuota(); }
+
 // ---------- 進入點 ----------
 
 // ---- 裝置構成表:雲端硬碟「裝置構成表」資料夾(與 ATK 專案履歷網站共用),一個專案一個 xlsx ----
@@ -1579,6 +1700,12 @@ function doPost(e) {
       var kerr = checkSyncKey_(body.key);
       if (kerr) return json_({ ok: false, error: kerr });
       return json_(saveSnapshot_(body, action === 'returns_snapshot' ? 'ret' : 'receipt'));
+    }
+
+    if (action === 'stk_gen') {   // 電腦端產生盤點清單
+      var kerr4 = checkSyncKey_(body.key);
+      if (kerr4) return json_({ ok: false, error: kerr4 });
+      return json_(stkGen_(body));
     }
 
     var me = checkSession_(body.session);
@@ -1709,6 +1836,10 @@ function doPost(e) {
       if (!me.perms.dev_edit) return denied_('裝置構成表:匯入/修改');
       return json_(devPut_(body));
     }
+    if (action === 'stk_list') return json_(stkList_());   // 盤點:所有登入同仁可檢視
+    if (action === 'stk_get') return json_(stkGet_(body));
+    if (action === 'stk_save') return json_(stkSave_(body, me));
+    if (action === 'stk_confirm') return json_(stkConfirm_(body, me));
     if (action === 'logi_list') return json_(logiList_());   // 物流事項:所有登入同仁都能用
     if (action === 'logi_add') return json_(logiAdd_(body, me));
     if (action === 'logi_delete') return json_(logiDelete_(body, me));
@@ -1788,11 +1919,12 @@ function doGet(e) {
       if (p.action === 'signimg_get') return json_(getSignImagePart_(p.id, p.n));
       if (p.action === 'signimg_report') return json_(reportSignImage_(p.id, String(p.state || ''), p.msg, p.n));
 
+      if (p.action === 'pull') try { stkMail_(); } catch (e) { console.error('盤點逾期通知失敗: ' + e); }
       if (p.action === 'pull') return json_({
         ok: true, edits: listPending_(), receipts: listReceipts_('receipt'), deletes: listDeletes_('receipt'),
         returns: listReceipts_('ret'), returnDeletes: listDeletes_('ret'), signImages: claimSignImages_(), signFilesPurged: purgeSignFiles_(), signRequest: readJson_(KINDS.sign.reqKey),
         signProgs: getSignProgs_(), signNotify: readJson_(SIGN_NOTIFY_KEY) || [], signDone: readJson_(SIGN_DONE_KEY) || [], signTotal: listSignForms_().length,
-        wms: readJson_(WMS_REQ_KEY), schedules: getSchedules_(), notify: notifyForPull_()
+        wms: readJson_(WMS_REQ_KEY), schedules: getSchedules_(), notify: notifyForPull_(), stkNeed: stkNeed_(stkToday_(), stkIndex_())
       });
 
       // 本機回報 WMS 更新狀態;回報 running 代表請求已被取走,一併清除排隊中的請求

@@ -157,9 +157,11 @@
     { key: "sign_progs", label: "待簽核:編輯表單清單" },
     { key: "sign_del", label: "待簽核:刪除項目" },
     { key: "logi_del", label: "物流:刪除項目" },
-    { key: "dev_edit", label: "裝置構成表:匯入/修改" }
+    { key: "dev_edit", label: "裝置構成表:匯入/修改" },
+    { key: "stk_lead", label: "盤點:WMS主管" },
+    { key: "stk_owner", label: "盤點:負責人" }
   ];
-  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false, dev_edit: false };
+  var PERM_DEFAULT_NEW = { admin: false, edit: true, receive: true, ret: false, erp_receipt: false, erp_return: false, erp_sign: false, erp_wms: false, erp_mo: false, erp_po: false, erp_sales: false, erp_co: false, erp_inv: false, cost: false, label: true, scan: true, sign_progs: false, sign_del: false, logi_del: false, dev_edit: false, stk_lead: false, stk_owner: false };
 
   function can(perm) { return !!(session && session.perms && session.perms[perm]); }
 
@@ -567,6 +569,7 @@
     if (parts[0] === "logi") return { view: "logi" };
     if (parts[0] === "pick") return { view: "pick", sub: parts[1] || "" };
     if (parts[0] === "dev") return { view: "dev", sub: parts[1] || "" };
+    if (parts[0] === "stk") return { view: "stk", sub: parts[1] || "" };
     return { view: "home" };
   }
 
@@ -583,11 +586,11 @@
     recvRows = [];      // 每次重畫重新編號收料鈕
     recvOrderOf = null; // 資料可能重新載入,製令對照表重建
     // 含物料表格的頁面(專案/製令)在寬螢幕上用較寬的版面,避免出現左右捲軸
-    app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "pick" && !!route.sub) || (route.view === "erp" && !!route.sub) || (route.view === "dev" && !!route.sub));
+    app.classList.toggle("app-wide", route.view === "project" || route.view === "order" || (route.view === "label" && !!route.sub) || (route.view === "pick" && !!route.sub) || (route.view === "erp" && !!route.sub) || (route.view === "dev" && !!route.sub) || (route.view === "stk" && !!route.sub));
     // 功能列:目前所在頁面的按鍵反白
-    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn", pick: "pick-btn", dev: "dev-btn" };
+    var navOf = { storage: "storage-btn", erp: "erp-btn", admin: "admin-btn", label: "label-btn", logi: "logi-btn", pick: "pick-btn", dev: "dev-btn", stk: "stk-btn" };
     var activeNav = navOf[route.view] || "home-btn";
-    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn", "pick-btn", "dev-btn"].forEach(function (id) {
+    ["home-btn", "storage-btn", "erp-btn", "admin-btn", "label-btn", "logi-btn", "pick-btn", "dev-btn", "stk-btn"].forEach(function (id) {
       var b = document.getElementById(id);
       if (b) b.classList.toggle("active", id === activeNav);
     });
@@ -607,6 +610,8 @@
       renderLogi(app);
     } else if (route.view === "pick") {
       renderPick(app, route.sub);
+    } else if (route.view === "stk") {
+      window.WmsStk.render(app, route.sub, { api: api, esc: esc, toast: showToast, canEdit: can("stk_lead") || can("stk_owner"), stock: state.data.storageItems || [] });
     } else if (route.view === "dev") {
       window.WmsDev.render(app, route.sub, devDeps());
     } else {

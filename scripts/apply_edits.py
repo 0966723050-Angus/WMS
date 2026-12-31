@@ -492,6 +492,12 @@ def main():
         notify_jobs.run(endpoint, sync_key, cfg, res.get("notify") or {}, call, log)
     except Exception as ex:
         log("警告: 通知處理失敗: %s" % ex)
+    # 庫存盤點:到了產生日(每月 1 日 / 1/1、7/1)而清單還沒產生時,從「庫存物料」送上去(stocktake_jobs.py)
+    try:
+        import stocktake_jobs
+        stocktake_jobs.run(endpoint, sync_key, args.master, res.get("stkNeed") or [], log)
+    except Exception as ex:
+        log("警告: 產生盤點清單失敗: %s" % ex)
     # 「收料」「退料」工作表內容有變動(例如使用者自己編輯/清除)就回報給網站,供「進貨單簽核」「退貨單簽核」清單使用;沒變動不重送
     try:
         import receipt_snapshot

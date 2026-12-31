@@ -1,4 +1,4 @@
-﻿var CACHE_NAME = "wms-cache-v196";
+﻿var CACHE_NAME = "wms-cache-v197";
 var CORE_ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ var CORE_ASSETS = [
   "./config.js",
   "./app.js",
   "./devtable.js",
+  "./stocktake.js",
   "./manifest.json",
   "./data.enc",
   "./vendor/xlsx.full.min.js",
