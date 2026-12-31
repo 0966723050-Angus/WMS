@@ -31,12 +31,13 @@ def items_for(task_id, stock):
     return [stock[c] for c in codes]
 
 
-def run(endpoint, sync_key, master, need, log):
+def run(endpoint, sync_key, master, need, log, preview=False):
     if not need:
         return
     stock = read_stock(master)
     for task_id in need:
-        payload = {"action": "stk_gen", "key": sync_key, "id": task_id, "items": items_for(task_id, stock)}
+        payload = {"action": "stk_gen", "key": sync_key, "id": task_id, "items": items_for(task_id, stock),
+                   "preview": preview}
         req = urllib.request.Request(endpoint, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                                      headers={"Content-Type": "text/plain; charset=utf-8"}, method="POST")
         with urllib.request.urlopen(req, timeout=120) as resp:

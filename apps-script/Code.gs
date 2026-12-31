@@ -1510,7 +1510,7 @@ function stkNeed_(today, index) {
   var ym = today.slice(0, 7), y = ym.slice(0, 4);
   if (ym < STK_START) return [];
   var ids = ['M-' + ym].concat(Number(ym.slice(5)) <= 6 ? ['Q-' + y + '-1', 'Q-' + y + '-2'] : ['Q-' + y + '-3', 'Q-' + y + '-4']);
-  return ids.filter(function (id) { return !index[id]; });
+  return ids.filter(function (id) { return !index[id] || index[id].preview; });   // 預覽清單到期時照常重產覆蓋
 }
 function stkFolder_() {
   var it = DriveApp.getRootFolder().getFoldersByName('庫存盤點');
@@ -1518,22 +1518,28 @@ function stkFolder_() {
 }
 function stkRead_(meta) { return JSON.parse(DriveApp.getFileById(meta.file).getBlob().getDataAsString('UTF-8')); }
 
-// 電腦端送上清單(sync key);已存在的項目不覆蓋
+// 電腦端送上清單(sync key);已存在的正式項目不覆蓋。body.preview:提前產生預覽清單,正式產生時整份覆蓋
 function stkGen_(body) {
   var id = String(body.id || ''), index = stkIndex_();
-  if (stkNeed_(stkToday_(), index).indexOf(id) < 0) return { ok: true, skipped: true };
+  var old = index[id];
+  if (body.preview) {
+    if (!/^(M-\d{4}-(0[1-9]|1[0-2])|Q-\d{4}-[1-4])$/.test(id) || (old && !old.preview)) return { ok: true, skipped: true };
+  } else if (stkNeed_(stkToday_(), index).indexOf(id) < 0) return { ok: true, skipped: true };
   var items = (Array.isArray(body.items) ? body.items : []).map(function (r) {
     return { c: clip_(r[0], 40), n: clip_(r[1], 80), s: clip_(r[2], 120), q: Number(r[3]) || 0, cnt: null, note: '' };
   });
   if (!items.length) return { ok: false, error: '清單是空的' };
-  var f = stkFolder_().createFile('盤點-' + id + '.json', JSON.stringify(items), 'application/json');
+  var f = old ? DriveApp.getFileById(old.file) : null;
+  if (f) f.setContent(JSON.stringify(items));
+  else f = stkFolder_().createFile('盤點-' + id + '.json', JSON.stringify(items), 'application/json');
   index[id] = { due: stkDueDate_(id), n: items.length, counted: 0, doneAt: 0, doneBy: '', mailed: 0, file: f.getId() };
+  if (body.preview) index[id].preview = 1;
   stkSaveIndex_(index);
   return { ok: true };
 }
 
 function stkView_(id, meta) {
-  return { id: id, title: stkTitle_(id), due: meta.due, n: meta.n, counted: meta.counted,
+  return { id: id, title: stkTitle_(id) + (meta.preview ? '(預覽,正式產生時覆蓋)' : ''), due: meta.due, n: meta.n, counted: meta.counted,
            doneAt: meta.doneAt, doneByName: meta.doneBy ? displayName_(meta.doneBy) : '' };
 }
 function stkCanEdit_(me) { return !!(me.perms.stk_lead || me.perms.stk_owner); }
