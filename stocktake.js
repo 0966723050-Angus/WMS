@@ -4,7 +4,7 @@
   var ui;
   var pending = {};   // 尚未存上去的修改 { id: { 料號: row } }
   var saving = null;  // 進行中的儲存 Promise
-  var KINDS = { m: { key: "M", title: "月度盤點", pick: "選擇月份" }, q: { key: "Q", title: "季度盤點", pick: "選擇季度" } };
+  var KINDS = { m: { key: "M", title: "月度盤點", sub: "EL- 物料 · 每月 1 日產生", pick: "選擇月份" }, q: { key: "Q", title: "季度盤點", sub: "ML- 物料 · 1 月、7 月各產生兩季", pick: "選擇季度" } };
 
   function call(action, payload) {
     return ui.api(action, payload).then(function (res) {
@@ -13,6 +13,13 @@
     });
   }
   function dueText(d) { var p = d.split("-"); return p[0] + "/" + Number(p[1]) + "/" + Number(p[2]); }
+  // 列表列沿用首頁專案一覽的樣式(.project-list)
+  function row(tag, href, body, meta) {
+    return '<div class="project-card"><' + tag + ' class="project-card-head"' + (href ? ' href="' + href + '"' : '') + '>' + body + meta + '</' + tag + '></div>';
+  }
+  function main(tag, href, title, sub) {
+    return '<' + tag + ' class="project-card-main"' + (href ? ' href="' + href + '"' : '') + '><span class="project-code-link">' + title + '</span><span class="project-name">' + sub + '</span></' + tag + '>';
+  }
   function crumb(tail) { return '<div class="breadcrumb"><a href="#/">首頁</a> / ' + tail + '</div>'; }
 
   // 庫存數量大於盤點數量 = 少了 = 盤虧(紅);盤點數量較多 = 盤盈(藍)
@@ -50,11 +57,11 @@
   }
 
   function renderHome(app) {
-    app.innerHTML = crumb("庫存盤點") + '<h1 class="page-title">庫存盤點</h1>' + Object.keys(KINDS).map(function (k) {
-      return '<div class="stk-line"><a class="stk-name" href="#/stk/' + k + '">' + KINDS[k].title + '</a>' +
-        '<select class="stk-pick" data-kind="' + k + '" aria-label="' + KINDS[k].pick + '" hidden></select>' +
-        '<button type="button" class="btn btn-sm stk-query" data-kind="' + k + '">查詢</button></div>';
-    }).join("");
+    app.innerHTML = '<h1 class="page-title">庫存盤點</h1><div class="project-list stk-list">' + Object.keys(KINDS).map(function (k) {
+      return row("div", "", main("a", "#/stk/" + k, KINDS[k].title, KINDS[k].sub),
+        '<div class="project-meta"><select class="stk-pick" data-kind="' + k + '" aria-label="' + KINDS[k].pick + '" hidden></select>' +
+        '<button type="button" class="btn btn-sm stk-query" data-kind="' + k + '">查詢</button></div>');
+    }).join("") + '</div>';
     app.querySelectorAll(".stk-query").forEach(function (btn) {
       var kind = btn.getAttribute("data-kind");
       var pick = app.querySelector('.stk-pick[data-kind="' + kind + '"]');
@@ -78,10 +85,11 @@
     load(app, "stk_list", {}, function (res) {
       var list = res.tasks.filter(function (t) { return t.id.charAt(0) === KINDS[kind].key && !t.doneAt; });
       app.innerHTML = crumb('<a href="#/stk">庫存盤點</a> / ' + KINDS[kind].title) + '<h1 class="page-title">' + KINDS[kind].title + '</h1>' +
-        (list.length ? list.map(function (t) {
-          return '<a class="stk-line" href="#/stk/' + t.id + '"><span class="stk-name">' + ui.esc(t.title) +
-            '<small>已盤 ' + t.counted + ' / ' + t.n + '</small></span><span class="stk-due">期限:' + dueText(t.due) + '</span></a>';
-        }).join("") : '<div class="empty-state">目前沒有待盤點的項目</div>');
+        (list.length ? '<div class="project-list stk-list">' + list.map(function (t) {
+          return row("a", "#/stk/" + t.id, main("div", "", ui.esc(t.title), "期限:" + dueText(t.due)),
+            '<div class="project-meta"><span class="badge-count">已盤 ' + t.counted + ' / ' + t.n + '</span>' +
+            '<svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>');
+        }).join("") + '</div>' : '<div class="empty-state">目前沒有待盤點的項目</div>');
     });
   }
 
