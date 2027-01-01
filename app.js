@@ -5160,6 +5160,8 @@
       var r = rows[tr.getAttribute("data-i")], st = pickStatus(r, qty[pickKey(r)]), td = tr.querySelector(".pickd-st");
       td.textContent = st;
       td.setAttribute("data-st", st);
+      var v = qty[pickKey(r)];   // 已集貨量 = 需領用量:確認鍵反白
+      tr.querySelector(".pickd-ok").classList.toggle("on", v !== undefined && v !== "" && Number(v) === Number(r.needQty));
     }
     function filter() {
       var q = code.value.trim().toLowerCase();

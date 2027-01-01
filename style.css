@@ -796,6 +796,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 @media (max-width: 720px) {
   .lbl-table.pick-detail tbody { border-top: 1px solid var(--border-strong); }
   .lbl-table.pick-detail tbody tr { background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; box-shadow: none; padding: 12px 2px; margin: 0; }
+  .lbl-table.pick-detail tbody td { font-size: 16px; }
+  /* 需領用量與已集貨量輸入框同高、同一水平 */
+  .lbl-table.pick-detail tbody td[data-k="需領用量"] { line-height: 38px; }
+  .lbl-table.pick-detail tbody td[data-k="需領用量"]::before, .lbl-table.pick-detail tbody td[data-k="已集貨量"]::before { line-height: 18px; }
+  .pick-detail .pickd-ok.on, .pick-detail .pickd-ok.on:hover { background: var(--surface); color: var(--brand); border-color: var(--brand); box-shadow: none; }
   .lbl-table.pick-detail tbody td[data-k="材料品號"] { font-size: 16px; font-weight: 700; color: var(--blue); }
   .lbl-table.pick-detail tbody td.c-name, .lbl-table.pick-detail tbody td.c-spec { color: var(--text-muted); }
   .lbl-table.pick-detail tbody td.c-pnote { grid-column: 1 / -1; }
