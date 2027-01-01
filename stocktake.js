@@ -129,7 +129,7 @@
         var r = result(it.q, it.cnt);
         return '<tr data-i="' + i + '">' + cell("料號", "stk-code", ui.esc(it.c)) + cell("品名", "", ui.esc(it.n)) + cell("規格", "stk-spec", ui.esc(it.s)) +
           cell("庫存數量", "stk-num", it.q) +
-          cell("盤點數量", "stk-num", editable ? '<input type="number" class="stk-cnt" min="0" step="any" inputmode="decimal" aria-label="盤點數量 ' + ui.esc(it.c) + '" value="' + (it.cnt === null ? "" : it.cnt) + '"><button type="button" class="btn btn-sm stk-fill" aria-label="正確 ' + ui.esc(it.c) + '">正確</button>' : (it.cnt === null ? "" : it.cnt)) +
+          cell("盤點數量", "stk-num", editable ? '<input type="number" class="stk-cnt" min="0" step="any" inputmode="decimal" aria-label="盤點數量 ' + ui.esc(it.c) + '" value="' + (it.cnt === null ? "" : it.cnt) + '"><button type="button" class="btn btn-sm stk-fill' + (r ? " on" : "") + '" aria-label="正確 ' + ui.esc(it.c) + '">正確</button>' : (it.cnt === null ? "" : it.cnt)) +
           cell("盤點結果", "stk-res " + (CLS[r] || ""), r) +
           cell("備註", "", editable ? '<input type="text" class="stk-note" maxlength="200" aria-label="備註 ' + ui.esc(it.c) + '" value="' + ui.esc(it.note) + '">' : ui.esc(it.note)) + '</tr>';
       }).join("") + '</tbody></table></div>';
@@ -159,6 +159,7 @@
         var r = result(it.q, it.cnt), td = tr.querySelector(".stk-res");
         td.textContent = r;
         td.className = "stk-res " + (CLS[r] || "");
+        tr.querySelector(".stk-fill").classList.toggle("on", !!r);   // 有盤點結果:正確鍵反白
         filterCountOnly();
       } else {
         it.note = e.target.value;

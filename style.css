@@ -2315,6 +2315,7 @@ table.stk-table td.stk-code { white-space: nowrap; }
 .stk-cnt { width: 90px; text-align: center; font: inherit; }
 .stk-fill { margin-left: 6px; white-space: nowrap; }
 .stk-cnt + .stk-fill { vertical-align: middle; }
+.stk-fill.on, .stk-fill.on:hover { background: var(--surface); color: var(--brand); border-color: var(--brand); box-shadow: none; }
 .stk-note { width: 100%; min-width: 80px; font: inherit; }
 .stk-ok { font-weight: 700; }
 table.stk-table td.stk-over { color: var(--blue); font-weight: 700; }
