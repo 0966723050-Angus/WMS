@@ -57,27 +57,37 @@
   }
 
   function renderHome(app) {
-    app.innerHTML = '<h1 class="page-title">庫存盤點</h1><div class="project-list stk-list">' + Object.keys(KINDS).map(function (k) {
-      return row("div", "", main("a", "#/stk/" + k, KINDS[k].title, KINDS[k].sub),
-        '<div class="project-meta"><select class="stk-pick" data-kind="' + k + '" aria-label="' + KINDS[k].pick + '" hidden></select>' +
-        '<button type="button" class="btn btn-sm stk-query" data-kind="' + k + '">查詢</button></div>');
-    }).join("") + '</div>';
-    app.querySelectorAll(".stk-query").forEach(function (btn) {
-      var kind = btn.getAttribute("data-kind");
-      var pick = app.querySelector('.stk-pick[data-kind="' + kind + '"]');
-      pick.addEventListener("change", function () { if (pick.value) location.hash = "#/stk/" + pick.value; });
-      btn.addEventListener("click", function () {
-        btn.disabled = true;
-        call("stk_list").then(function (res) {
-          var list = res.tasks.filter(function (t) { return t.id.charAt(0) === KINDS[kind].key; }).reverse();
-          if (!list.length) { ui.toast("還沒有" + KINDS[kind].title + "紀錄"); return; }
-          pick.innerHTML = '<option value="">' + KINDS[kind].pick + '…</option>' + list.map(function (t) {
-            return '<option value="' + t.id + '">' + ui.esc(t.title) + (t.doneAt ? "(已完成)" : "(盤點中)") + '</option>';
-          }).join("");
-          pick.hidden = false;
-          pick.focus();
-        }).catch(function (e) { ui.toast(e.message); }).then(function () { btn.disabled = false; });
-      });
+    app.innerHTML = '<div class="stk-head"><h1 class="page-title">庫存盤點</h1><button type="button" class="btn btn-sm stk-query">盤點記錄</button></div>' +
+      '<div class="toolbar stk-history" hidden>' +
+        '<select class="stk-pick stk-cat" aria-label="類別"><option value="">選擇類別…</option><option value="m">月盤點</option><option value="q">季盤點</option></select>' +
+        '<select class="stk-pick stk-period" aria-label="週期項目" disabled></select></div>' +
+      '<div class="project-list stk-list">' + Object.keys(KINDS).map(function (k) {
+        return row("a", "#/stk/" + k, main("div", "", KINDS[k].title, KINDS[k].sub),
+          '<div class="project-meta"><svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>');
+      }).join("") + '</div>';
+    var btn = app.querySelector(".stk-query"), box = app.querySelector(".stk-history");
+    var cat = app.querySelector(".stk-cat"), period = app.querySelector(".stk-period"), tasks = [];
+    function fill() {
+      var kind = KINDS[cat.value];
+      var list = kind ? tasks.filter(function (t) { return t.id.charAt(0) === kind.key; }) : [];
+      var hint = !kind ? "週期項目" : list.length ? kind.pick + "…" : "還沒有紀錄";
+      period.innerHTML = '<option value="">' + hint + '</option>' + list.map(function (t) {
+        return '<option value="' + t.id + '">' + ui.esc(t.title) + (t.doneAt ? "(已完成)" : "(盤點中)") + '</option>';
+      }).join("");
+      period.disabled = !list.length;
+    }
+    fill();
+    cat.addEventListener("change", fill);
+    period.addEventListener("change", function () { if (period.value) location.hash = "#/stk/" + period.value; });
+    btn.addEventListener("click", function () {
+      if (!box.hidden) { box.hidden = true; return; }
+      btn.disabled = true;
+      call("stk_list").then(function (res) {
+        tasks = res.tasks.slice().reverse();
+        fill();
+        box.hidden = false;
+        cat.focus();
+      }).catch(function (e) { ui.toast(e.message); }).then(function () { btn.disabled = false; });
     });
   }
 

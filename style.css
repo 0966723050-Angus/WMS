@@ -2296,6 +2296,7 @@ a.project-card-head { text-decoration: none; color: inherit; }
 .stk-list .project-card-main { flex-basis: 150px; }
 .stk-list .project-meta { margin-left: auto; }
 .stk-pick { max-width: 100%; height: 34px; font: inherit; }
+.stk-history[hidden] { display: none; }
 .stk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .stk-head .page-title { margin: 0; }
 .stk-sub { font-size: 13px; color: var(--text-muted); }
