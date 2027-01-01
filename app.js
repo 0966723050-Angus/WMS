@@ -2099,8 +2099,9 @@
              fields: [["proj", "專案代號"], ["prod", "產品品號"], ["type", "製令單別"], ["no", "製令單號"]] },
     mochg: { group: "製造命令", title: "變更查詢", perm: "erp_mo", confirm: ["N"],
              fields: [["type", "製令單別"], ["no", "製令單號"]] },
-    poq:   { group: "採購單", title: "採單查詢", perm: "erp_po", confirm: ["N", "Y"],
-             fields: [["type", "採購單別"], ["no", "採購單號"]] },
+    // proj / prod 鍵借用為廠商代號 / 簡稱(erpq_sql.py 對應 TC004 / PURMA.MA002);簡稱常只記得一部分,預設 %like%
+    poq:   { group: "採購單", title: "採單查詢", perm: "erp_po", confirm: ["N", "Y"], defOp: { prod: "%like%" },
+             fields: [["type", "採購單別"], ["no", "採購單號"], ["proj", "廠商代號"], ["prod", "簡稱"]] },
     pochg: { group: "採購單", title: "變更查詢", perm: "erp_po", confirm: ["N"],
              fields: [["type", "採購單別"], ["no", "採購單號"]] },
     prq:   { group: "採購單", title: "請購查詢", perm: "erp_po", confirm: ["N", "Y"],

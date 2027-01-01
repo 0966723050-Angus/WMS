@@ -98,7 +98,8 @@ KINDS = {
     },
     "poq": {
         "from": "PURTC WITH (NOLOCK) LEFT JOIN PURMA WITH (NOLOCK) ON MA001 = TC004",
-        "cond": {"type": ("TC001", "eq"), "no": ("TC002", "prefix")},
+        # proj / prod 條件鍵借用為「廠商代號」「簡稱」(中繼只放行固定的鍵名)
+        "cond": {"type": ("TC001", "eq"), "no": ("TC002", "prefix"), "proj": ("TC004", "prefix"), "prod": ("MA002", "prefix")},
         "confirm": "TC014",
         "select": "TC001, TC002, TC003, TC004, MA002, TC023, TC019, TC020, TC014, TC024, TC025",
         "order": "TC001, TC002 DESC",
