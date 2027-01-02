@@ -751,7 +751,8 @@
                   // 備註:WMS.xlsx「在線製令一覽表」H 欄,放在產品品號下一行、黃底(空白就不顯示)
                   (o.note ? '<div class="order-note-line"><span class="order-note" title="備註:' + esc(o.note) + '">' + esc(o.note) + '</span></div>' : '') +
                   '<span class="order-counts"><span class="cnt-ok">' + (pick ? "已集貨:" + c.done : "已到料:" + c.arrived) + '項</span>' +
-                    '<span class="cnt-pending">' + (pick ? "待集貨:" : "未到料:") + c.pending + '項</span></span>' +
+                    '<span class="cnt-pending">' + (pick ? "待集貨:" : "未到料:") + c.pending + '項</span>' +
+                    (pick ? '<span class="cnt-overdue' + (c.overdue ? ' on' : '') + '">逾期:' + c.overdue + '項</span>' : '') + '</span>' +
                   (pick ? '' : orderQtyHtml(o)) +
                 '</div>' +
                 '<div class="order-right"><span class="status-pill ' + cls + '">' + esc(label) + '</span></div>' +
@@ -5113,16 +5114,19 @@
   function pickKey(r) { return r.seq + "|" + r.materialCode; }
 
   // 製令的集貨進度:已集貨 / 待集貨 = 明細中「完成」/「待料」的項目數(廠商供料 NA 不算)
+  // 逾期 = 待集貨且未到料的項目中,有預交日(yyyy-mm-dd)早於今天的
   function pickProgress(orderNo, qty) {
-    var done = 0, pending = 0, started = false;
+    var done = 0, pending = 0, overdue = 0, started = false;
+    var d = new Date(), today = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     (state.data.materials[orderNo] || []).forEach(function (r) {
       var v = (qty || {})[pickKey(r)], st = pickStatus(r, v);
       if (st === "完成") done++; else if (st === "待料") pending++;
       if (st !== "NA" && Number(v) > 0) started = true;
+      if (st === "待料" && r.arrivalStatus === "未到料" && (r.etas || []).some(function (e) { return e < today; })) overdue++;
     });
-    if (done && !pending) return { done: done, pending: pending, state: "集貨完畢", cls: "status-arrived" };
-    if (done || started) return { done: done, pending: pending, state: "集貨中", cls: "status-pending" };
-    return { done: done, pending: pending, state: "待集貨", cls: "status-neutral" };
+    if (done && !pending) return { done: done, pending: pending, overdue: overdue, state: "集貨完畢", cls: "status-arrived" };
+    if (done || started) return { done: done, pending: pending, overdue: overdue, state: "集貨中", cls: "status-pending" };
+    return { done: done, pending: pending, overdue: overdue, state: "待集貨", cls: "status-neutral" };
   }
 
   function renderPickDetail(app, orderNo) {

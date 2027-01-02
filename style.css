@@ -450,6 +450,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); width:
 .order-counts span { font-weight: 700; }
 .cnt-ok { color: var(--ok-text); }
 .cnt-pending { color: var(--warn-text); }
+.cnt-overdue { color: var(--text-muted); }
+.cnt-overdue.on { color: var(--warn-text); background: var(--warn-bg); border-radius: 6px; padding: 0 6px; }
 .order-qty { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 .order-qty b { color: var(--text); font-weight: 700; }
 @media (max-width: 600px) { .order-qty { font-size: 12.5px; gap: 2px 12px; margin-top: 3px; } }
