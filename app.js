@@ -82,14 +82,14 @@
 
   function getFilterState(orderNo) {
     if (!materialFilterState[orderNo]) {
-      materialFilterState[orderNo] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "" };
+      materialFilterState[orderNo] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "", overdue: "" };
     }
     return materialFilterState[orderNo];
   }
 
   function getProjectFilterState(code) {
     if (!projectFilterState[code]) {
-      projectFilterState[code] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "", prod: "" };
+      projectFilterState[code] = { query: "", status: "", issueStatus: "", poStatus: "", matType: "", overdue: "", prod: "" };
     }
     return projectFilterState[code];
   }
@@ -101,6 +101,12 @@
     };
   }
 
+  // 逾期 = 未到料,且有預交日(yyyy-mm-dd)早於今天
+  function isOverdue(r) {
+    var d = new Date(), today = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    return r.arrivalStatus === "未到料" && (r.etas || []).some(function (e) { return e < today; });
+  }
+
   function filterRows(rows, f) {
     var q = f.query.trim().toLowerCase();
     var status = f.status;
@@ -109,6 +115,7 @@
     var matType = f.matType || "";
     return rows.filter(function (r) {
       if (status && r.arrivalStatus !== status) return false;
+      if (f.overdue && !isOverdue(r)) return false;
       if (matType && String(r.materialType || "").trim() !== matType) return false;
       if (issueStatus === "未領" && !(r.remainQty > 0)) return false;
       if (issueStatus === "已領" && !(r.remainQty <= 0)) return false;
@@ -3852,8 +3859,8 @@
   // 物料明細「清除」鍵:清空搜尋欄、篩選恢復成全部,再重畫清單
   function bindMaterialClear(ids, f, rerender) {
     document.getElementById(ids.clear).addEventListener("click", function () {
-      f.query = ""; f.status = ""; f.issueStatus = ""; f.poStatus = ""; f.matType = ""; f.prod = "";
-      [ids.search, ids.status, ids.issueStatus, ids.poStatus, ids.matType, ids.prod].forEach(function (id) {
+      f.query = ""; f.status = ""; f.issueStatus = ""; f.poStatus = ""; f.matType = ""; f.overdue = ""; f.prod = "";
+      [ids.search, ids.status, ids.issueStatus, ids.poStatus, ids.matType, ids.overdue, ids.prod].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.value = "";
       });
@@ -3909,6 +3916,10 @@
           types.map(function (t) { return '<option value="' + esc(t) + '"' + (f.matType === t ? " selected" : "") + '>' + esc(t) + '</option>'; }).join("") +
         '</select>' +
         (orders ? prodSelectHtml(ids.prod, f.prod, orders) : '') +
+        '<select id="' + ids.overdue + '" class="sel-overdue" aria-label="逾期">' +
+          '<option value="">逾期:</option>' +
+          '<option value="逾期"' + (f.overdue ? " selected" : "") + '>逾期</option>' +
+        '</select>' +
         '<button class="btn btn-secondary btn-mat-clear" id="' + ids.clear + '" type="button" title="清除搜尋欄並把篩選恢復成全部">清除</button>' +
         '<button class="btn btn-export" id="' + ids.exportBtn + '" type="button">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>' +
@@ -3932,7 +3943,7 @@
     var html = '';
     html += '<div class="breadcrumb"><a href="#/">首頁</a> / ' + esc(project.code) + '</div>';
     html += '<h1 class="page-title">' + esc(project.code) + '<span class="sub">' + esc(project.name) + ' · 共 ' + project.orders.length + ' 筆製令</span></h1>';
-    var pIds = { search: "project-search", status: "project-status", issueStatus: "project-issue-status", poStatus: "project-po-status", matType: "project-mat-type", exportBtn: "project-export", clear: "project-clear", prod: "project-prod" };
+    var pIds = { search: "project-search", status: "project-status", issueStatus: "project-issue-status", poStatus: "project-po-status", matType: "project-mat-type", overdue: "project-overdue", exportBtn: "project-export", clear: "project-clear", prod: "project-prod" };
     var projRows = [];
     project.orders.forEach(function (o) { projRows = projRows.concat(state.data.materials[o.orderNo] || []); });
     html += toolbarHtml(pIds, f, "下載為 Excel (全部製令)", projRows, project.orders);
@@ -3973,6 +3984,10 @@
       getProjectFilterState(code).matType = e.target.value;
       renderProjectMaterials(project);
     });
+    document.getElementById("project-overdue").addEventListener("change", function (e) {
+      getProjectFilterState(code).overdue = e.target.value;
+      renderProjectMaterials(project);
+    });
     document.getElementById("project-prod").addEventListener("change", function (e) {
       getProjectFilterState(code).prod = e.target.value;
       renderProjectMaterials(project);
@@ -3987,7 +4002,7 @@
 
   function renderProjectMaterials(project) {
     var f = getProjectFilterState(project.code);
-    var filtering = !!(f.query.trim() || f.status || f.issueStatus || f.poStatus || f.matType);
+    var filtering = !!(f.query.trim() || f.status || f.issueStatus || f.poStatus || f.matType || f.overdue);
     // 資料更新後原本選的品號可能已不在專案內,視為全部
     var prod = project.orders.some(function (o) { return String(o.productCode || "").trim() === f.prod; }) ? f.prod : "";
     var totalAll = 0, totalMatched = 0, sectionsWithResults = 0;
@@ -4038,7 +4053,7 @@
         (order.productName ? '<span class="ot-name">' + esc(order.productName) + '</span>' : '') +
       '</span><span class="sub">物料明細</span></h1>';
     html += orderInfoPanelHtml(order, orderNo);
-    var oIds = { search: "search-input", status: "status-select", issueStatus: "issue-status-select", poStatus: "po-status-select", matType: "mat-type-select", exportBtn: "export-btn", clear: "mat-clear" };
+    var oIds = { search: "search-input", status: "status-select", issueStatus: "issue-status-select", poStatus: "po-status-select", matType: "mat-type-select", overdue: "overdue-select", exportBtn: "export-btn", clear: "mat-clear" };
     html += toolbarHtml(oIds, f, "下載為 Excel", state.data.materials[orderNo] || []);
     html += '<p class="result-count" id="' + sectionIds(orderNo).count + '"></p>';
     html += '<div id="' + sectionIds(orderNo).container + '"></div>';
@@ -4059,6 +4074,10 @@
     });
     document.getElementById("po-status-select").addEventListener("change", function (e) {
       getFilterState(orderNo).poStatus = e.target.value;
+      renderOrderMaterials(orderNo, project, order);
+    });
+    document.getElementById("overdue-select").addEventListener("change", function (e) {
+      getFilterState(orderNo).overdue = e.target.value;
       renderOrderMaterials(orderNo, project, order);
     });
     document.getElementById("mat-type-select").addEventListener("change", function (e) {
@@ -5117,12 +5136,11 @@
   // 逾期 = 待集貨且未到料的項目中,有預交日(yyyy-mm-dd)早於今天的
   function pickProgress(orderNo, qty) {
     var done = 0, pending = 0, overdue = 0, started = false;
-    var d = new Date(), today = new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     (state.data.materials[orderNo] || []).forEach(function (r) {
       var v = (qty || {})[pickKey(r)], st = pickStatus(r, v);
       if (st === "完成") done++; else if (st === "待料") pending++;
       if (st !== "NA" && Number(v) > 0) started = true;
-      if (st === "待料" && r.arrivalStatus === "未到料" && (r.etas || []).some(function (e) { return e < today; })) overdue++;
+      if (st === "待料" && isOverdue(r)) overdue++;
     });
     if (done && !pending) return { done: done, pending: pending, overdue: overdue, state: "集貨完畢", cls: "status-arrived" };
     if (done || started) return { done: done, pending: pending, overdue: overdue, state: "集貨中", cls: "status-pending" };
